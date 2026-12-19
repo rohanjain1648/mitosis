@@ -279,3 +279,31 @@ test("migration records keep a few error samples", async () => {
   assert.ok(rec.errorSamples.length >= 1 && rec.errorSamples.length <= 3);
   assert.match(rec.errorSamples[0], /replica gone/);
 });
+
+test("concurrent heals of one replica slot respawn it once", async () => {
+  const { engine, supervisor } = rig();
+  await engine.apply(MONO, { actor: "boot", reason: "x" });
+  await engine.apply({ ...MONO, modules: { ...MONO.modules, fraud: { mode: "extracted", replicas: 1 } } }, { actor: "user", reason: "split" });
+  const r = supervisor.replicas("fraud")[0];
+  let respawns = 0;
+  const realRespawn = supervisor.respawn.bind(supervisor);
+  supervisor.respawn = async (x) => { respawns++; await sleep(50); return realRespawn(x); };
+  r.state = "dead";
+  // The exit handler and several autopilot ticks all ask for the same slot while the first respawn is still starting.
+  await Promise.all([engine.healReplica(r), engine.healReplica(r), engine.healReplica(r), engine.healReplica({ ...r })]);
+  assert.equal(respawns, 1);
+  assert.equal(supervisor.replicas("fraud").length, 1);
+});
+
+test("a heal is skipped when a live replica already holds the slot", async () => {
+  const { engine, supervisor } = rig();
+  await engine.apply(MONO, { actor: "boot", reason: "x" });
+  await engine.apply({ ...MONO, modules: { ...MONO.modules, fraud: { mode: "extracted", replicas: 1 } } }, { actor: "user", reason: "split" });
+  const stale = { ...supervisor.replicas("fraud")[0], pid: 1, state: "dead" };
+  engine.unhealed.push(stale);
+  let respawns = 0;
+  supervisor.respawn = async () => { respawns++; throw new Error("port busy"); };
+  await engine.healReplica(stale);
+  assert.equal(respawns, 0);
+  assert.deepEqual(engine.unhealed, []);
+});

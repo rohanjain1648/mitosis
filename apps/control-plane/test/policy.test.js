@@ -216,3 +216,10 @@ test("timing-out replicas count as overloaded: scale up instead of heal-merge, u
   evaluate(failingMax, atMax, m2, 1_000_000);
   assert.equal(pick(evaluate(failingMax, atMax, m2, 1_011_000).action).kind, "merge");
 });
+
+test("consolidate rationale agrees in number with the replica count", () => {
+  const signals = (n) => sig({ workerCpu: 0.3, fraud: { mode: "extracted", replicas: n, projectedShare: 0.07, replicaUtil: 0.05, hopOverheadMs: 0.3, ratePerS: 40 } });
+  const run = (n) => { const m = mem(); const s = st({ placement: placement({ fraud: X(n) }) }); evaluate(signals(n), s, m, 0); return evaluate(signals(n), s, m, 20_000).action.rationale; };
+  assert.match(run(1), /1 replica costs more in memory and hops than it saves\./);
+  assert.match(run(3), /3 replicas cost more in memory and hops than they save\./);
+});

@@ -80,6 +80,16 @@ test("second replica gets the next port", async () => {
   await sup.shutdown();
 });
 
+test("replicas started concurrently get distinct ports and HTTP ports", async () => {
+  const log = [];
+  // isFree yields to the event loop like a real socket probe, so concurrent allocations interleave.
+  const { sup } = makeSup(log, { isFree: () => new Promise((r) => setImmediate(() => r(true))) });
+  const reps = await Promise.all([0, 1, 2].map((i) => sup.startReplica("fraud", i)));
+  assert.equal(new Set(reps.map((r) => r.port)).size, 3, JSON.stringify(reps.map((r) => r.port)));
+  assert.equal(new Set(reps.map((r) => r.httpPort)).size, 3, JSON.stringify(reps.map((r) => r.httpPort)));
+  await sup.shutdown();
+});
+
 test("replica that never answers /status times out", async () => {
   const log = [];
   const { sup, killed } = makeSup(log, { probe: async () => false, readyTimeoutMs: 120 });

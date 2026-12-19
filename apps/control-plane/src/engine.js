@@ -197,9 +197,26 @@ class PlacementEngine extends EventEmitter {
     }
   }
 
-  async healReplica(r) {
+  // One heal per replica slot at a time: the exit handler and every autopilot tick may ask for the same slot
+  // while its respawn is still starting, and parallel respawns on one port never become ready.
+  healReplica(r) {
+    const key = `${r.module}#${r.index}`;
+    this._healing ||= new Map();
+    if (this._healing.has(key)) return this._healing.get(key);
+    const p = this._heal(r).finally(() => this._healing.delete(key));
+    this._healing.set(key, p);
+    return p;
+  }
+
+  async _heal(r) {
     const inUse = (p) => p && p.modules[r.module] && p.modules[r.module].mode === "extracted" && r.index < p.modules[r.module].replicas;
     if (!inUse(this._placement) && !(this._migration && inUse(this._migration.to))) return;
+    const sameSlot = (x) => x.module === r.module && x.index === r.index;
+    // Something else (a migration, an earlier heal) already runs this slot: nothing to heal.
+    if (this.supervisor.replicas(r.module).some((x) => sameSlot(x) && x !== r && x.state !== "dead")) {
+      this.unhealed = this.unhealed.filter((x) => !sameSlot(x));
+      return;
+    }
     let nr;
     try {
       nr = await this.supervisor.respawn(r);

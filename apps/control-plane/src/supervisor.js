@@ -50,6 +50,8 @@ class Supervisor extends EventEmitter {
     this._replicas = [];
     this._workers = [];
     this._children = new Map(); // pid -> ChildProcess
+    this._allocLock = Promise.resolve();
+    this._reserved = new Set(); // ports handed out but not yet recorded on a replica
   }
 
   baseEnv() {
@@ -92,16 +94,31 @@ class Supervisor extends EventEmitter {
     return this._workers.filter((w) => w.state !== "dead");
   }
 
+  _allocate(mod) {
+    const run = async () => {
+      const live = this._replicas.filter((r) => r.state !== "dead");
+      const taken = (k) => new Set([...live.map((r) => r[k]), ...this._reserved]);
+      const port = await allocatePort(mod.ports.base, MAX_REPLICAS, this.isFree, taken("port"));
+      this._reserved.add(port);
+      const httpPort = await allocatePort(mod.ports.httpBase, MAX_REPLICAS, this.isFree, taken("httpPort"));
+      this._reserved.add(httpPort);
+      return { port, httpPort };
+    };
+    const p = this._allocLock.then(run, run);
+    this._allocLock = p.catch(() => {});
+    return p;
+  }
+
   async startReplica(module, index, ports, extraEnv = {}) {
     const mod = this.manifest.modules[module];
     if (!mod) throw new Error(`unknown module: ${module}`);
-    const live = this._replicas.filter((r) => r.state !== "dead");
     let port, httpPort;
     if (ports) {
       ({ port, httpPort } = ports);
     } else {
-      port = await allocatePort(mod.ports.base, MAX_REPLICAS, this.isFree, new Set(live.map((r) => r.port)));
-      httpPort = await allocatePort(mod.ports.httpBase, MAX_REPLICAS, this.isFree, new Set(live.map((r) => r.httpPort)));
+      // Allocation is serialised and reserves its ports until the replica is recorded: the engine starts replicas
+      // concurrently, and two probes of the same free port would otherwise both win it.
+      ({ port, httpPort } = await this._allocate(mod));
     }
     const receiver = path.join(this.workloadDir, mod.receiver);
     const args = ["--modules", receiver, "--port", String(port), "--httpPort", String(httpPort), "--GMA=0", "--GSMU=0"];
@@ -111,6 +128,8 @@ class Supervisor extends EventEmitter {
     const r = { module, index, port, httpPort, pid: child.pid, state: "starting" };
     Object.defineProperty(r, "_child", { value: child, enumerable: false });
     this._replicas.push(r);
+    this._reserved.delete(port);
+    this._reserved.delete(httpPort);
     this._track("replica", child, `gg-${module}-${index}.log`);
     child.once("exit", () => {
       const wasStopping = r._stopping;

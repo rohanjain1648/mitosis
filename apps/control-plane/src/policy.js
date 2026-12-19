@@ -100,7 +100,7 @@ function candidates(signals, state, memory, nowMs, cfg) {
     const held = dwell(memory, `consolidate:${m}`, extracted(m) && s.projectedShare < cfg.consolidateShare && signals.workerCpu < cfg.cpuMergeMax, nowMs);
     if (held >= cfg.dwellMs) {
       out.push({ kind: "consolidate", module: m, rule: 5,
-        rationale: `at ${Math.round(s.ratePerS)}/s ${m} would use only ${pct(s.projectedShare)} of a worker, so ${replicas(m)} replica${replicas(m) > 1 ? "s cost" : " costs"} more in memory and hops than they save.`,
+        rationale: `at ${Math.round(s.ratePerS)}/s ${m} would use only ${pct(s.projectedShare)} of a worker, so ${replicas(m)} replica${replicas(m) > 1 ? "s cost" : " costs"} more in memory and hops than ${replicas(m) > 1 ? "they save" : "it saves"}.`,
         expected: `${m} folds back into the worker in one migration; p99 stays under ${cfg.sloP99Ms} ms.` });
     }
   }
