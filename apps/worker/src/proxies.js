@@ -31,9 +31,15 @@ function makeProxies(loaded, timings, { callTimeoutMs = 2000 } = {}) {
           const target = copies[next++ % copies.length][cls];
           const t0 = performance.now();
           const call = Promise.resolve().then(() => target[method](...args));
-          return withTimeout(call, callTimeoutMs, `${cls}.${method}`).finally(() => {
-            (timings[m] ||= []).push(performance.now() - t0);
-          });
+          return withTimeout(call, callTimeoutMs, `${cls}.${method}`)
+            .catch((e) => {
+              const err = e instanceof Error ? e : new Error(String(e));
+              err.mitosisModule ??= m;
+              throw err;
+            })
+            .finally(() => {
+              (timings[m] ||= []).push(performance.now() - t0);
+            });
         };
       }
       g[cls] = proxy;

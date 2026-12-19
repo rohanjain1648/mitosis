@@ -44,7 +44,7 @@ async function onOrder(msg) {
     const { decision, amount } = await flow.placeOrder(msg.order, g);
     send({ type: P.RESULT, id: msg.id, ok: true, decision, amount, timings, flowMs: performance.now() - t0 });
   } catch (e) {
-    send({ type: P.RESULT, id: msg.id, ok: false, timings, flowMs: performance.now() - t0, error: String(e && e.message || e).slice(0, 300) });
+    send({ type: P.RESULT, id: msg.id, ok: false, timings, flowMs: performance.now() - t0, error: String(e && e.message || e).slice(0, 300), errorModule: e && e.mitosisModule });
   } finally {
     inFlight--;
     completed++;

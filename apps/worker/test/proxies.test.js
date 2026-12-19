@@ -36,3 +36,11 @@ test("proxies expose static methods of Graft-style classes", async () => {
   assert.equal(await g.Scorer.score(4), 8);
   assert.equal(g.Scorer.length, undefined);
 });
+
+test("a rejected call carries its module name", async () => {
+  const failing = { Boom: { go: async () => { throw new Error("replica gone"); } } };
+  const g = makeProxies({ fraud: { classes: ["Boom"], copies: [failing] } }, {});
+  await assert.rejects(g.Boom.go(), (e) => e.mitosisModule === "fraud" && /replica gone/.test(e.message));
+  const g2 = makeProxies({ pricing: { classes: ["Echo"], copies: [copy("a", [])] } }, {}, { callTimeoutMs: 20 });
+  await assert.rejects(g2.Echo.never(), (e) => e.mitosisModule === "pricing");
+});
