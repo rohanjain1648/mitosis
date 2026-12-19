@@ -56,7 +56,7 @@ function buildSnapshot(view, nowMs) {
     scenario: view.scenario,
     rate: r1(view.rate),
     slo: { p99Ms: view.manifest.slo?.p99Ms ?? 150, ok: Boolean(sig.sloOk) },
-    e2e: { p50: r1(sig.e2e.p50), p95: r1(sig.e2e.p95), p99: r1(sig.e2e.p99), ratePerS: r1(sig.e2e.ratePerS), errorRate: r3(sig.e2e.errorRate), shedPerS: r1(sig.shedPerS), shedTotal: view.shedTotal ?? 0 },
+    e2e: { p50: r1(sig.e2e.p50), p95: r1(sig.e2e.p95), p99: r1(sig.e2e.p99), ratePerS: r1(sig.e2e.ratePerS), errorRate: r3(sig.e2e.errorRate), shedPerS: r1(sig.shedPerS), shedTotal: view.shedTotal ?? 0, lostTotal: view.lostTotal ?? 0 },
     worker: { cpu: r3(sig.workerCpu), loopLagP99Ms: r1(sig.loopLagP99Ms), rssTotalBytes: sig.rssTotalBytes },
     placement: view.placement,
     inFlight: Boolean(view.inFlight),

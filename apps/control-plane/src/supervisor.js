@@ -7,6 +7,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { allocatePort, isPortFree } = require("./ports");
 const pidfile = require("./pidfile");
+const { SECRET_VARS } = require("./env");
 
 const MAX_REPLICAS = 6;
 /** Where the python.org installer puts python312.dll for the current user. */
@@ -59,8 +60,11 @@ class Supervisor extends EventEmitter {
     this._reserved = new Set(); // ports handed out but not yet recorded on a replica
   }
 
+  // Children never need the LLM keys: keep them out of every gg replica and worker (and their logs, dumps).
   baseEnv() {
-    return { ...process.env, ...this.env };
+    const e = { ...process.env, ...this.env };
+    for (const k of SECRET_VARS) delete e[k];
+    return e;
   }
 
   inMemoryEnv() {

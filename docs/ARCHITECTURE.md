@@ -68,7 +68,9 @@ The config strings are built in `apps/worker/src/graft-config.js`. They are the 
 4. **Stop surplus replicas** once no worker references them.
 5. **Record the migration**: plans before and after, duration, orders dropped and errors, actor and reason. If a worker fails to start, the migration rolls back to the old placement.
 
-**Healing.** When a replica dies, the engine respawns it on the same port, and workers reconnect on their next call. Calls in the gap fail fast (2 s per-call timeout) and count as errors. Concurrent heal requests for one slot share a single respawn, and a slot that a live replica already holds is not respawned.
+**Healing.** When a replica dies, the engine respawns it on the same port, and workers reconnect on their next call. Calls in the gap fail fast (2 s per-call timeout) and count as errors. Concurrent heal requests for one slot share a single respawn, and a slot that a live replica already holds is not respawned. A new worker that warms up while a replica is down skips that copy instead of failing the migration.
+
+**Lost workers and failed migrations.** A worker that crashes is replaced; if it crashed while a migration owned the slots, it is replaced when the migration ends, and a failed restart is retried every 2 s. A migration that fails rolls back, appears in the decision log with its error, and backs the module off from the autopilot for 30 s, doubling per consecutive failure up to 5 minutes. Shed orders count against the SLO, so a system that serves nothing is never "within SLO".
 
 ## IPC protocol (control plane ↔ worker)
 
@@ -127,7 +129,7 @@ The LLM architect is optional. It needs `GROQ_API_KEY` or `OPENAI_API_KEY` in `.
 - **Autopilot mode.**
   - **Episodes.** An episode starts when the policy has a would-be action or a watched signal crosses a band. One episode runs at a time, never during a migration, and episodes are at least `LLM_MIN_INTERVAL_MS` apart (8 s by default).
   - **The call.** One call per episode. The request carries `describeSystem()`, pins and cooldowns, with the policy's action as a hint. `tool_choice` is `required`. The model answers with one tool call: an action, or `hold(reason)`.
-  - **Safety.** The policy still heals. If the LLM holds while the SLO is broken, the policy acts, and the decision record says so.
+  - **Safety.** The policy still heals. If the LLM cannot answer while the SLO is broken (a 429 back-off, the call budget spent, a timeout or invalid answers), the policy acts, and the decision record says "LLM unavailable, policy acted". A deliberate LLM decision, a hold included, stands until the LLM is asked again (at most every `LLM_MIN_INTERVAL_MS`).
 - **Tools.** The tools are the gateway's own MCP list (`tools/list` from `/mcp`), mapped to function definitions. Before anything runs, every call is validated against the schema and the domain rules: known module, replicas 1..6, not pinned, not cooling down, no migration in flight.
 - **Ask the architect.** Up to 4 tool rounds with `tool_choice: auto`. Changes made this way pin the module, because a person asked for them.
 - **Providers.**

@@ -307,3 +307,35 @@ test("a heal is skipped when a live replica already holds the slot", async () =>
   assert.equal(respawns, 0);
   assert.deepEqual(engine.unhealed, []);
 });
+
+test("a worker that dies while a migration owns the slots is replaced once the migration ends", async () => {
+  const { engine, supervisor } = rig();
+  await engine.apply(MONO, { actor: "boot", reason: "x" });
+  const stop = supervisor.stopWorker.bind(supervisor);
+  let killed = false;
+  supervisor.stopWorker = async (w, o) => {
+    // While the old worker drains, the freshly swapped-in worker crashes.
+    if (!killed) { killed = true; const nw = engine.slots[0]; nw.state = "dead"; supervisor.emit("worker-exit", nw); }
+    return stop(w, o);
+  };
+  await engine.apply({ workers: 1, modules: { ...MONO.modules, fraud: { mode: "extracted", replicas: 1 } } }, { actor: "policy", reason: "split" });
+  assert.ok(killed);
+  await sleep(80);
+  assert.equal(engine.workers().length, 1, "slot 0 is refilled");
+  assert.equal(engine.workers()[0].spec.grafts.fraud.length >= 1, true);
+});
+
+test("a failed worker restart is retried until the slot is filled", async () => {
+  const supervisor = new FakeSupervisor();
+  const engine = new PlacementEngine({ supervisor, router: new Router({}), manifest, root: "C:\\w", refillRetryMs: 20 });
+  await engine.apply(MONO, { actor: "boot", reason: "x" });
+  const start = supervisor.startWorker.bind(supervisor);
+  let failures = 0;
+  supervisor.startWorker = async (spec, id) => { if (failures++ < 2) throw new Error("worker init failed"); return start(spec, id); };
+  const w0 = engine.workers()[0];
+  w0.state = "dead";
+  supervisor.emit("worker-exit", w0);
+  await sleep(200);
+  assert.equal(engine.workers().length, 1);
+  assert.ok(failures >= 3);
+});

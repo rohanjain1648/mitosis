@@ -105,3 +105,9 @@ test("snapshot carries the most recent command results", () => {
   assert.deepEqual(buildSnapshot(view(), 2).results, []);
   assert.equal(buildSnapshot(view({ loadScale: 0.5 }), 2).loadScale, 0.5);
 });
+
+test("the snapshot reports orders lost on crashed workers next to the shed ones", () => {
+  const s = buildSnapshot(view({ shedTotal: 12, lostTotal: 3 }), 12345);
+  assert.equal(s.e2e.shedTotal, 12);
+  assert.equal(s.e2e.lostTotal, 3);
+});

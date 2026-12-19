@@ -135,3 +135,13 @@ test("sloOk is false when orders fail (errors above 1%) even though no successfu
   const now2 = feed(t2, { latencyMs: 20 });
   assert.equal(t2.signals(now2 - 1, { workers: 1, modules: { fraud: E } }).sloOk, true);
 });
+
+test("sloOk is false when orders are shed (above 1% of what arrived), even with no worker serving at all", () => {
+  const t = new Telemetry({});
+  for (let i = 0; i < 500; i++) t.recordShed(Math.floor(i * 10)); // 100/s shed for 5 s, nothing served
+  assert.equal(t.signals(4999, { workers: 1, modules: { fraud: E } }).sloOk, false);
+  const t2 = new Telemetry({});
+  const now = feed(t2, { latencyMs: 20 });
+  t2.recordShed(now - 10); // 1 of 501: well under 1%
+  assert.equal(t2.signals(now - 1, { workers: 1, modules: { fraud: E } }).sloOk, true);
+});

@@ -12,6 +12,8 @@ const OBSERVE_AFTER_MS = 15000;
 const MAX_REPLICAS = 6;
 const MAX_WORKERS = 8;
 const MAX_RATE = 5000;
+const BACKOFF_MS = 30000; // after a failed migration; doubles per consecutive failure, capped
+const BACKOFF_MAX_MS = 300000;
 
 const fail = (message) => ({ ok: false, message });
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -34,6 +36,8 @@ class Commands {
     this.resetStats = resetStats;
     this.pins = new Set();
     this.lastMigratedAt = {};
+    this.backoffUntil = {}; // module → ms: the autopilot leaves it alone until then
+    this._failures = {};
   }
 
   get modules() {
@@ -62,10 +66,19 @@ class Commands {
       rec = await this.engine.apply(desired, { actor: ctx.actor, reason: ctx.reason });
     } catch (e) {
       if (e instanceof MigrationInProgress) return fail("migration in progress");
+      // Log it (the decision panel shows why) and back the modules off so the autopilot doesn't retry every tick.
+      const now = Date.now();
+      for (const m of changed) {
+        this._failures[m] = (this._failures[m] || 0) + 1;
+        this.backoffUntil[m] = now + Math.min(BACKOFF_MAX_MS, BACKOFF_MS * 2 ** (this._failures[m] - 1));
+      }
+      this.log.add({ actor: ctx.actor, kind, module, replicas, reason: ctx.reason, trigger: ctx.trigger, llm: ctx.llm, error: e.message });
       return fail(`migration failed: ${e.message}`);
     }
     const now = Date.now();
     for (const m of changed) {
+      delete this.backoffUntil[m];
+      delete this._failures[m];
       this.lastMigratedAt[m] = now;
       if (PINNING.has(ctx.actor) && !skipPins) this.pins.add(m);
     }

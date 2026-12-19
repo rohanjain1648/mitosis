@@ -10,7 +10,7 @@ export function ZeroGlue({ snap }: { snap: Snapshot | null }) {
       <div className="glue-zero"><b>0</b><span>integration lines written</span></div>
       <dl>
         <div><dt>boundary moves</dt><dd>{migrations.length}</dd></div>
-        <div><dt>orders dropped</dt><dd className={dropped ? "alarm" : ""}>{dropped}</dd></div>
+        <div><dt>orders dropped by migrations</dt><dd className={dropped ? "alarm" : ""}>{dropped}</dd></div>
         <div><dt>results identical in every placement</dt><dd>{parity.length ? (parity.every(Boolean) ? "yes" : "no") : "–"}</dd></div>
       </dl>
       <button className="mcp" onClick={() => navigator.clipboard?.writeText("http://localhost:7000/mcp")} title="Copy the MCP endpoint">MCP endpoint: localhost:7000/mcp</button>

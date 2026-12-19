@@ -79,3 +79,20 @@ test("llm mode: an acting episode leaves the policy out", async () => {
   assert.equal(f.calls.length, 0);
   assert.equal(hints[0].kind, "split");
 });
+
+test("the autopilot does not retry a module that is backing off after a failed migration", async () => {
+  const { autopilotTick } = require("../src/autopilot");
+  const calls = [];
+  const E2 = { mode: "embedded" };
+  const m = (o = {}) => ({ mode: "embedded", replicas: 0, callP99Ms: 1, ratePerS: 400, demandPerS: 400, serviceMs: 2.7, busyShare: 1.08, projectedShare: 1.08, replicaUtil: null, hopOverheadMs: null, errorRate: 0, ...o });
+  const hot = { e2e: { p50: 900, p95: 1500, p99: 2000, ratePerS: 230, errorRate: 0 }, offeredPerS: 400, sloOk: false, workerCpu: 0.2, loopLagP99Ms: 15, rssTotalBytes: 1, shedPerS: 0, modules: { fraud: m(), recommend: m({ busyShare: 0.1, serviceMs: 1.1 }), pricing: m({ busyShare: 0.2, serviceMs: 0.36 }) } };
+  const commands = {
+    pins: new Set(), lastMigratedAt: {}, backoffUntil: { fraud: 1_060_000 },
+    split: async (...a) => { calls.push(a); return { ok: true }; }, scale: async (...a) => { calls.push(a); return { ok: true }; }, merge: async (...a) => { calls.push(a); return { ok: true }; },
+    log: { addAdvice: () => "a1" },
+  };
+  const engine = { placement: { workers: 1, modules: { fraud: E2, recommend: E2, pricing: E2 } }, inFlight: false, unhealed: [], healReplica: async () => {} };
+  const out = await autopilotTick({ mode: "policy", signals: hot, memory: { since: {} }, nowMs: 1_000_000, commands, engine });
+  assert.equal(out.action?.module, "fraud", "the policy still wants to split fraud");
+  assert.deepEqual(calls, []);
+});

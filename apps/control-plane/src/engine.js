@@ -15,7 +15,7 @@ class MigrationInProgress extends Error {
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 class PlacementEngine extends EventEmitter {
-  constructor({ supervisor, router, manifest, root, initial, drainMs = 3000, drainStallMs = 3000, drainMaxMs = 60000, autoHeal = true }) {
+  constructor({ supervisor, router, manifest, root, initial, drainMs = 3000, drainStallMs = 3000, drainMaxMs = 60000, autoHeal = true, refillRetryMs = 2000 }) {
     super();
     this.supervisor = supervisor;
     this.router = router;
@@ -24,6 +24,8 @@ class PlacementEngine extends EventEmitter {
     this.drainMs = drainMs;
     this.drainStallMs = drainStallMs;
     this.drainMaxMs = drainMaxMs;
+    this.refillRetryMs = refillRetryMs;
+    this._refilling = new Set(); // worker slots being restarted
     this._placement = initial ? clone(initial) : { workers: 0, modules: Object.fromEntries(Object.keys(manifest.modules).map((m) => [m, { mode: "embedded" }])) };
     this._migration = null;
     this.slots = []; // slot index -> Worker
@@ -75,15 +77,35 @@ class PlacementEngine extends EventEmitter {
     this.slots[slot] = null;
     this.router.setTargets(this.workers());
     this.emit("worker-exit", w);
-    if (this._migration) return; // the migration owns the slots
-    this._startWorker(this._placement, slot)
-      .then((nw) => {
-        if (this.slots[slot] === null) {
-          this.slots[slot] = nw;
-          this.router.setTargets(this.workers());
-        } else this.supervisor.stopWorker(nw, { drainMs: 0 });
-      })
-      .catch((e) => this.emit("error-log", `worker slot ${slot} restart failed: ${e.message}`));
+    this.refillSlots(); // during a migration this waits: apply() refills when it ends
+  }
+
+  // Start a worker for every empty slot of the current placement; a failed start is retried.
+  refillSlots() {
+    if (this._migration) return;
+    for (let slot = 0; slot < this._placement.workers; slot++) {
+      if (this.slots[slot] || this._refilling.has(slot)) continue;
+      this._refilling.add(slot);
+      const placement = this._placement;
+      this._startWorker(placement, slot).then(
+        (nw) => {
+          this._refilling.delete(slot);
+          if (!this._migration && !this.slots[slot] && this._placement === placement) {
+            this.slots[slot] = nw;
+            this.router.setTargets(this.workers());
+          } else {
+            this.supervisor.stopWorker(nw, { drainMs: 0 });
+            this.refillSlots();
+          }
+        },
+        (e) => {
+          this._refilling.delete(slot);
+          this.emit("error-log", `worker slot ${slot} restart failed: ${e.message}; retrying`);
+          const t = setTimeout(() => this.refillSlots(), this.refillRetryMs);
+          if (t && typeof t.unref === "function") t.unref();
+        },
+      );
+    }
   }
 
   _endpoints(placement) {
@@ -185,6 +207,7 @@ class PlacementEngine extends EventEmitter {
       this._migration = null;
       this.history.push(rec);
       this.emit("migration", rec);
+      this.refillSlots(); // a worker that died while the migration owned the slots
     }
   }
 

@@ -52,21 +52,34 @@ const DIGEST_INPUTS = {
 };
 
 // Warm every copy with whoami(), then digest 50 fixed inputs per module (parity check, Task 20).
+// A copy that fails its warm-up (its replica died mid-migration, say) is left out of the digest: the
+// worker still starts, its orders to that copy fail fast and count as errors, and the heal brings the
+// port back. Only a module with no live copy at all fails the warm-up.
 async function warmAndDigest(loaded, opts = {}) {
-  await Promise.all(Object.values(loaded).flatMap(({ classes, copies }) =>
-    copies.flatMap((copy) => classes.filter((c) => typeof copy[c].whoami === "function").map((c) => quiet(() => copy[c].whoami())))));
   const digests = {};
   for (const [m, entry] of Object.entries(loaded)) {
-    const g = makeProxies({ [m]: entry }, {}, { callTimeoutMs: opts.callTimeoutMs ?? 10000 });
+    const warm = await Promise.allSettled(entry.copies.map((copy) => Promise.all(entry.classes
+      .filter((c) => typeof copy[c].whoami === "function").map((c) => quiet(() => copy[c].whoami())))));
+    const live = warm.map((r, i) => (r.status === "fulfilled" ? i : -1)).filter((i) => i >= 0);
+    if (!live.length) throw new Error(`module ${m}: no copy answered its warm-up (${warm[0].reason?.message ?? "error"})`);
+    const liveEntry = { ...entry, copies: live.map((i) => entry.copies[i]), embedded: live.map((i) => entry.embedded[i]) };
+    const g = makeProxies({ [m]: liveEntry }, {}, { callTimeoutMs: opts.callTimeoutMs ?? 10000 });
     const out = [];
     for (const cls of entry.classes) {
       const input = DIGEST_INPUTS[cls];
       if (!input) continue;
-      for (let i = 0; i < DIGEST_N; i++) out.push(await input(g, i));
+      for (let i = 0; i < DIGEST_N; i++) out.push(await retry(() => input(g, i), live.length));
     }
     digests[m] = crypto.createHash("sha1").update(JSON.stringify(out)).digest("hex");
   }
   return digests;
+}
+
+// The proxies round-robin, so each retry goes to the next live copy.
+async function retry(fn, tries) {
+  for (let k = 1; ; k++) {
+    try { return await fn(); } catch (e) { if (k >= tries) throw e; }
+  }
 }
 
 module.exports = { loadGrafts, warmAndDigest, quiet };

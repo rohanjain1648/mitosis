@@ -204,3 +204,38 @@ test("the default python312.dll follows LOCALAPPDATA, not one machine's user fol
   assert.equal(defaultPythonDll({ LOCALAPPDATA: "E:\\Users\\sam\\AppData\\Local" }),
     path.win32.join("E:\\Users\\sam\\AppData\\Local", "Programs", "Python", "Python312", "python312.dll"));
 });
+
+test("cleanupStale leaves a recorded pid alone when that pid now belongs to a process started later (pid reuse)", async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mitosis-pid-")), "pids.json");
+  const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1e6)"], { stdio: "ignore" });
+  try {
+    await new Promise((r) => setTimeout(r, 300));
+    // Pretend the entry was written well before this node.exe started: Windows has since reused the pid.
+    fs.writeFileSync(file, JSON.stringify([{ kind: "worker", pid: child.pid, at: Date.now() - 3600_000 }]));
+    assert.equal(await cleanupStale(file), 0);
+    assert.doesNotThrow(() => process.kill(child.pid, 0), "the unrelated process is still alive");
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), []);
+  } finally {
+    child.kill();
+  }
+});
+
+test("LLM API keys are not passed to gg replicas or workers", async () => {
+  const saved = { g: process.env.GROQ_API_KEY, o: process.env.OPENAI_API_KEY };
+  process.env.GROQ_API_KEY = "gsk_test_secret";
+  process.env.OPENAI_API_KEY = "sk-test-secret";
+  try {
+    const log = [];
+    const { sup } = makeSup(log);
+    await sup.startReplica("fraud", 0);
+    await sup.startWorker({ grafts: {} }, 1);
+    assert.ok(log.length >= 2);
+    for (const { opts } of log) {
+      assert.equal(opts.env.GROQ_API_KEY, undefined);
+      assert.equal(opts.env.OPENAI_API_KEY, undefined);
+    }
+  } finally {
+    if (saved.g === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = saved.g;
+    if (saved.o === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = saved.o;
+  }
+});

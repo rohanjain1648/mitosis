@@ -14,6 +14,7 @@ function Card({ d }: { d: Decision }) {
       {d.reason && <p>{d.reason}</p>}
       {d.observed && <p className="observed">p99 {ms(d.observed.p99Before)} → {ms(d.observed.p99After)}, {Math.round(d.observed.tputBefore)} → {Math.round(d.observed.tputAfter)} orders/s</p>}
       {d.dropped != null && d.kind !== "hold" && <p className="observed">{d.durationMs} ms to migrate, {d.dropped} orders dropped</p>}
+      {d.error && <p className="observed alarm">failed and rolled back: {d.error}. The autopilot waits before trying {d.module ?? "it"} again.</p>}
     </li>
   );
 }

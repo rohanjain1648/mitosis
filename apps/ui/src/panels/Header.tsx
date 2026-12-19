@@ -6,6 +6,7 @@ export function Header({ snap, connected, lastError }: { snap: Snapshot | null; 
   const served = snap?.e2e.ratePerS ?? 0;
   const p99 = served > 0 ? snap?.e2e.p99 ?? null : null; // no successful orders: no latency to show
   const ok = snap?.slo.ok ?? true;
+  const shed = snap?.e2e.shedPerS ?? 0;
   return (
     <header className="label">
       <h1 className="wordmark">Mitosis</h1>
@@ -28,6 +29,10 @@ export function Header({ snap, connected, lastError }: { snap: Snapshot | null; 
         <span className="reading">
           <span className="r-key">errors</span>
           <span className="r-val">{pct(snap?.e2e.errorRate ?? 0, 1)}</span>
+        </span>
+        <span className={`reading ${shed > 0 ? "alarm" : ""}`} title="Orders turned away at the door because every worker was full (overload), and orders lost on a crashed worker. Migrations are counted separately.">
+          <span className="r-key">orders/s shed at the door</span>
+          <span className="r-val" data-testid="header-shed">{Math.round(shed)} <small>{(snap?.e2e.shedTotal ?? 0) + (snap?.e2e.lostTotal ?? 0)} total</small></span>
         </span>
         <span className="reading">
           <span className="r-key">memory, all processes</span>

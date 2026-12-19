@@ -59,8 +59,9 @@ async function shutdown(code = 0) {
   stopping = true;
   log("stopping…");
   await Promise.allSettled([ui && killTree(ui.pid), cp && cp.stop()]);
-  if (ui) pidfile.forgetPid(ui.pid);
-  if (cp) pidfile.forgetPid(cp.pid);
+  // The tree kill took the workers and replicas down before the control plane could forget them:
+  // sweep anything still alive and clear the file, so no stale pid is left for a later run to act on.
+  await pidfile.cleanupStale().catch(() => {});
   process.exit(code);
 }
 process.on("SIGINT", () => shutdown(0));
@@ -74,7 +75,7 @@ try {
   if (killed) log(`cleaned up ${killed} process(es) left by an earlier run`);
   log("starting the control plane and building the UI");
   const [started] = await Promise.all([
-    startControlPlane().then((c) => { cp = c; pidfile.recordPid("control-plane", c.pid); log(`control plane booted (gg pid ${c.pid})`); return c; }),
+    startControlPlane().then((c) => { cp = c; log(`control plane booted (gg pid ${c.pid})`); return c; }),
     run(["build", "--logLevel", "warn"], { name: "UI build" }).then(() => log("UI built")),
   ]);
   ui = await serveUI();

@@ -201,3 +201,28 @@ test("decision log keeps at most 200 records, newest first", () => {
   assert.equal(log.list(1)[0].reason, "r249");
   assert.equal(log.list().length, 20);
 });
+
+test("a failed migration is logged with its error and backs the module off, doubling", async () => {
+  const { cmds, engine, log } = rig();
+  engine.apply = async () => { throw new Error("fraud replica 0 not ready after 15000 ms"); };
+  const t0 = Date.now();
+  const r = await cmds.split("fraud", 2, { actor: "policy", reason: "hot" });
+  assert.equal(r.ok, false);
+  const d = log.list(5).find((x) => x.kind === "split" && x.module === "fraud");
+  assert.ok(d, "the failure is in the decision log");
+  assert.match(d.error, /not ready/);
+  const first = cmds.backoffUntil.fraud - t0;
+  assert.ok(first >= 30000 && first < 31000, `first backoff ${first}`);
+  await cmds.split("fraud", 2, { actor: "policy", reason: "hot" });
+  assert.ok(cmds.backoffUntil.fraud - Date.now() >= 59000, "the second failure doubles the backoff");
+});
+
+test("a successful migration clears the module's backoff", async () => {
+  const { cmds, engine } = rig();
+  const real = engine.apply.bind(engine);
+  engine.apply = async () => { throw new Error("boom"); };
+  await cmds.split("fraud", 2, { actor: "policy", reason: "hot" });
+  engine.apply = real;
+  assert.equal((await cmds.split("fraud", 2, ext)).ok, true);
+  assert.equal(cmds.backoffUntil.fraud, undefined);
+});

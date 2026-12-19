@@ -1,5 +1,6 @@
 // Shared helpers for scripts: locate gg, start it, talk raw MCP. (Grown from spike/lib/gg.mjs.)
 import { spawn } from "node:child_process";
+import net from "node:net";
 import { existsSync, mkdirSync, createWriteStream } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,8 +41,30 @@ export function killTree(pid) {
   });
 }
 
+/** True if something answers on the port or it cannot be bound (an orphan gg, another app). */
+export async function portInUse(port) {
+  const answers = await new Promise((resolve) => {
+    const sock = net.connect({ port, host: "127.0.0.1" });
+    sock.setTimeout(500);
+    sock.once("connect", () => { sock.destroy(); resolve(true); });
+    sock.once("timeout", () => { sock.destroy(); resolve(false); });
+    sock.once("error", () => resolve(false));
+  });
+  if (answers) return true;
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.once("error", () => resolve(true));
+    srv.once("listening", () => srv.close(() => resolve(false)));
+    srv.listen(port);
+  });
+}
+
 /** Start gg hosting one module (absolute path). Resolves once GET /status answers 200. */
 export async function startGateway({ modulePath, port, httpPort, env = {}, extraArgs = [], timeoutMs = 30000, logName }) {
+  // Otherwise /status could answer from whatever already holds the port, and we'd "start" against it.
+  for (const p of [port, httpPort]) {
+    if (await portInUse(p)) throw new Error(`port ${p} is in use (an earlier Mitosis or gg still running?): stop it, then try again`);
+  }
   if (!existsSync(GG)) throw new Error(`gg not found at ${path.relative(ROOT, GG)} (run: node scripts/setup-gg.mjs)`);
   mkdirSync(LOGS, { recursive: true });
   const args = ["--modules", modulePath, "--verbosity", "info", "--port", String(port), "--httpPort", String(httpPort), ...extraArgs];

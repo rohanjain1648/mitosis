@@ -34,6 +34,8 @@ async function autopilotTick({ mode, signals, state, memory, nowMs, commands, en
   const out = evaluate(signals, st, memory, nowMs, cfg);
   await Promise.all(out.heals.map((r) => engine.healReplica(r).catch(() => {})));
   for (const a of out.advice) commands.log.addAdvice(a);
+  // A module whose last migration failed is left alone until its backoff ends (heals above still run).
+  if (out.action && (commands.backoffUntil?.[out.action.module] ?? 0) > nowMs) return { ...out, result: null };
   if (mode === "off" || st.migrationInFlight) return { ...out, result: null };
   if (mode === "policy" || !architect) {
     const prefix = mode === "llm" ? LLM_FALLBACK : "";
@@ -48,8 +50,9 @@ async function autopilotTick({ mode, signals, state, memory, nowMs, commands, en
     }
     return { ...out, result: res };
   }
-  // The LLM can't be called (rate limit, budget) while the SLO burns: the policy acts.
-  if (!signals.sloOk && out.action && architect.budget && !architect.budget.canCall(nowMs)) {
+  // The LLM can't be called (429 back-off, budget spent) while the SLO burns: the policy acts. The minimum
+  // interval after a call is not "unavailable": the LLM's last decision (even a hold) stands until it is asked again.
+  if (!signals.sloOk && out.action && architect.budget && !architect.budget.canAsk(nowMs)) {
     return { ...out, result: await runAction(out.action, commands, signals, LLM_FALLBACK) };
   }
   return { ...out, result: null };

@@ -153,16 +153,18 @@ class Telemetry {
       rssTotalBytes += p.rssBytes;
       processes[pid] = { cpuPct: p.cpuPct, rssBytes: p.rssBytes };
     }
+    const shedPerS = this.shedSum.totals(nowMs).n / (coveredMs(nowMs, this.shortMs, 1000) / 1000);
+    const shedShare = shedPerS > 0 ? shedPerS / (shedPerS + (e2e.ratePerS || 0)) : 0;
     return {
       e2e: { p50: e2e.p50, p95: e2e.p95, p99: e2e.p99, ratePerS: e2e.ratePerS, errorRate: e2e.errorRate },
       e2eLong: { p50: e2eLong.p50, p95: e2eLong.p95, p99: e2eLong.p99, ratePerS: e2eLong.ratePerS, errorRate: e2eLong.errorRate },
-      // Failing orders breach the SLO too: a dead system has no slow successes to show.
-      sloOk: e2e.p99 <= this.sloP99Ms && !((e2e.errorRate || 0) > 0.01),
+      // Failing or shed orders breach the SLO too: a dead system has no slow successes to show.
+      sloOk: e2e.p99 <= this.sloP99Ms && !((e2e.errorRate || 0) > 0.01) && !(shedShare > 0.01),
       offeredPerS: offeredPerS ?? null,
       workerCpu,
       loopLagP99Ms,
       rssTotalBytes,
-      shedPerS: this.shedSum.totals(nowMs).n / (coveredMs(nowMs, this.shortMs, 1000) / 1000),
+      shedPerS,
       processes,
       modules,
     };

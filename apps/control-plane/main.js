@@ -178,7 +178,7 @@ async function boot() {
       migrations: engine.history.slice(-10).reverse().map(({ id, actor, reason, from, to, startedAt, endedAt, durationMs, dropped, errors, errorSamples, error }) => ({ id, actor, reason, from, to, startedAt, endedAt, durationMs, dropped, errors, errorSamples, error })),
       pins: [...commands.pins], cooldowns, autopilot: mode,
       architect: architect && architect.publicState ? architect.publicState() : null,
-      parity: { ...parity }, results: results.slice(), loadScale: loadScaleK, inFlight: engine.inFlight, shedTotal: router.shed, controlPlanePid: process.pid,
+      parity: { ...parity }, results: results.slice(), loadScale: loadScaleK, inFlight: engine.inFlight, shedTotal: router.shed, lostTotal: engine.lostOrders, controlPlanePid: process.pid,
     };
   }
 

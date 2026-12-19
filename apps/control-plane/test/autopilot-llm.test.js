@@ -32,3 +32,34 @@ test("timeout → failed; autopilotTick lets the policy act when the SLO is viol
   assert.ok(ctx.reason.startsWith(LLM_FALLBACK), ctx.reason);
   assert.ok(architect.transcript(10).some((e) => e.role === "error" && /timed out/i.test(e.text)));
 });
+
+function fakeLlmRig(budget) {
+  const calls = [];
+  const commands = {
+    pins: new Set(), lastMigratedAt: {},
+    split: async (...a) => { calls.push(["split", ...a]); return { ok: true, message: "ok" }; },
+    merge: async (...a) => { calls.push(["merge", ...a]); return { ok: true, message: "ok" }; },
+    scale: async (...a) => { calls.push(["scale", ...a]); return { ok: true, message: "ok" }; },
+    log: { add: () => "d1", addAdvice: () => "a1", list: () => [] },
+  };
+  const engine = { placement: { workers: 1, modules: { fraud: E, recommend: E, pricing: E } }, inFlight: false, unhealed: [], healReplica: async () => {} };
+  const architect = { budget, shouldStartEpisode: () => false, episode: async () => ({ outcome: "hold" }) };
+  return { calls, commands, engine, architect };
+}
+
+test("in LLM mode the policy does not override the LLM just because its last call was recent", async () => {
+  const budget = new Budget({ minIntervalMs: 8000 });
+  budget.noteCall(999_000); // the LLM decided (e.g. held) 1 s ago
+  const { calls, commands, engine, architect } = fakeLlmRig(budget);
+  await autopilotTick({ mode: "llm", signals: hot, memory: { since: {} }, nowMs: 1_000_000, commands, engine, architect });
+  assert.deepEqual(calls, []);
+});
+
+test("in LLM mode the policy acts while the LLM is rate-limited and the SLO is violated", async () => {
+  const budget = new Budget({ minIntervalMs: 8000 });
+  budget.note429(30, 999_000);
+  const { calls, commands, engine, architect } = fakeLlmRig(budget);
+  await autopilotTick({ mode: "llm", signals: hot, memory: { since: {} }, nowMs: 1_000_000, commands, engine, architect });
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0][3].reason.startsWith(LLM_FALLBACK));
+});

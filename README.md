@@ -1,6 +1,6 @@
 # Mitosis
 
-**Service boundaries that move themselves.** Mitosis runs a checkout backend written in Node, Python and Java as one process, then splits its hot module into separate processes when a flash sale hits, and folds it back in when traffic falls. It does this under live load, with no orders dropped and no integration code. The boundary is a Graftcode config string, and a policy or an LLM decides where it goes.
+**Service boundaries that move themselves.** Mitosis runs a checkout backend written in Node, Python and Java as one process, then splits its hot module into separate processes when a flash sale hits, and folds it back in when traffic falls. It does this under live load, without dropping an order in any migration, and with no integration code. The boundary is a Graftcode config string, and a policy or an LLM decides where it goes.
 
 ![A flash sale: the fraud module splits out of the monolith and p99 recovers](docs/media/mitosis.gif)
 
@@ -11,7 +11,7 @@ Built for [Graft Hacks](https://spaces.geekroom.co.in/hackathons/graft-hacks). T
 | | |
 |---|---|
 | ![monolith](docs/media/monolith.png) | **The monolith.** One OS process (the membrane) runs the Node checkout flow with the Python fraud and recommend modules and the Java pricing engine embedded in-process through Graftcode. |
-| ![split](docs/media/split.png) | **Mitosis.** Under a flash sale, fraud takes most of the worker's time and p99 breaks the 150 ms SLO. The policy splits fraud into gateway replicas: same class, same call, new processes. p99 recovers and no order is dropped. |
+| ![split](docs/media/split.png) | **Mitosis.** Under a flash sale, fraud takes most of the worker's time and p99 breaks the 150 ms SLO. The policy splits fraud into gateway replicas: same class, same call, new processes. p99 recovers, shedding stops, and the migration itself drops no order. |
 | ![fusion](docs/media/fusion.png) | **Fusion.** Someone insists pricing should be its own service. The policy measures 2.2 ms on the network for 0.4 ms of work and advises a merge. Accepting it folds pricing back in. |
 | ![night](docs/media/night.png) | **Night.** Load falls to 40 orders/s. Fraud would now use about 10% of a worker, so it folds back in. One PID again. |
 
@@ -201,6 +201,7 @@ Tests: control plane 162 unit tests, worker 21, UI 21 (Vitest), Python receivers
 - **The LLM path has not run against a live provider here.** Both adapters are tested against a stub of each API (the spike's R9 is still waiting for a key). The policy path is what the rehearsals and integration tests exercise.
 - **The flash sale peaks at 400 orders/s, not the 900/s the design aimed for.** Scenario rates are also scaled down on slower machines, so the story plays the same everywhere.
 - **A remote replica costs more than the module's own work.** Each fraud replica serves about 165 calls/s: about 6 ms per call, against 2–3 ms of scoring. The first split is sized from the embedded cost, so under a flash sale it is usually one replica short, and the scale-up rule adds one within about 10 s. Calls in that window may time out and count as errors.
+- **Overload sheds orders.** Until the split lands, a flash sale above the monolith's capacity fills the 600 in-flight slots and the rest are turned away at the door, roughly 100–170 orders/s for those seconds. The header shows shed orders per second and in total; the "orders dropped" meter counts only orders lost by migrations, which is 0.
 - **A migration takes 6–10 s,** mostly because each new worker warms its Grafts, including the embedded JVM and CPython. Orders keep flowing meanwhile.
 - **Stateless modules only.** Moving a stateful module would need its state to move too.
 - **The MCP endpoint has no authentication.** It listens on localhost for the demo.
