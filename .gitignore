@@ -1,0 +1,12 @@
+node_modules/
+tools/
+.env
+run/
+spike/out/
+*.lic
+dist/
+__pycache__/
+test-results/
+.graftcode/
+.superpowers/
+build/

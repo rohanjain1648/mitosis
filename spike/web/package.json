@@ -1,0 +1,13 @@
+{
+  "name": "mitosis-spike-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@graft/npm-spike-cp": "file:vendor/graft-npm-spike-cp-1.0.0.tgz"
+  },
+  "devDependencies": {
+    "vite": "^6.2.1",
+    "playwright": "^1.55.0"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "spike-cp",
+  "version": "1.0.0",
+  "description": "Mitosis spike: control plane hosted by gg",
+  "main": "index.js",
+  "type": "commonjs",
+  "license": "MIT"
+}
