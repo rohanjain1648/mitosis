@@ -92,4 +92,4 @@ Decisions made while executing [the plan](plans/2026-12-18-mitosis.md) (Tasks 7â
 - no 'error' listener on spawned children (a spawn ENOENT would crash the control plane)
 - engine.unhealed keeps stale entries; duplicated Hypertube key/python path; workerâ†”control-plane cross-requires
 - ARCHITECTURE says router sheds above 2000 (default 600) and that Commands handles cooldowns; DEMO_SCRIPT overstates parity digesting; README "listens on localhost" unverified; README memory excludes the control-plane gg
-- scripts/test/*.test.mjs not part of npm test; %USERPROFILE% remains in spike/check-*.mjs and in history; OpenAI SDK errors may carry a masked key tail
+- scripts/test/*.test.mjs not part of npm test; the local Windows user folder path remains in spike/check-*.mjs and in git history; OpenAI SDK errors may carry a masked key tail
