@@ -7,5 +7,9 @@
   "license": "MIT",
   "scripts": {
     "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "openai": "7.79.0"
   }
 }
