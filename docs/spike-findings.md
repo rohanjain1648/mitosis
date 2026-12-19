@@ -14,7 +14,7 @@ Spike code is in `spike/`. Raw outputs go to `spike/out/` (gitignored). Dates ar
 | R6 | The spaced repo path works | **PASS** | Absolute paths via `--modules` and in `modules=`; args arrays; no junction |
 | R7 | MCP surface (receivers and facade) | **PASS** | Streamable HTTP, JSON responses, bare tool names, loose param types |
 | R8 | Node, CPython and the JVM coexist in one process | **PASS** | Both runtimes in one worker; 128 MB RSS |
-| R9 | Groq/OpenAI function calling | **PENDING** | Code verified against a stub; waiting for a key in `.env` |
+| R9 | Groq/OpenAI function calling | **PASS (Groq)** | Live on Groq `openai/gpt-oss-120b`: one valid `splitModule` call; OpenAI verified against a stub only |
 
 ### Values Phase B depends on
 
@@ -263,7 +263,7 @@ The exact strings Task 13's `buildGraftConfig` must produce:
 
 ## Task 6: browser Graft (R5) and LLM probe (R9)
 
-**R5: PASS. R9: PENDING (no key in `.env` yet; both code paths verified against a local stub).**
+**R5: PASS. R9: PASS on Groq (2026-12-19, live key); the OpenAI path is verified against a local stub only.**
 
 ### Browser Graft (`node spike/check-web.mjs`)
 
@@ -284,4 +284,4 @@ The exact strings Task 13's `buildGraftConfig` must produce:
 - The `openai` npm SDK is **v7.79.0**. Against a local stub server (`LLM_BASE_URL=http://127.0.0.1:7990/v1`, fake key), both adapters sent the right shapes and parsed one tool call, and the rate-limit headers were read through `.withResponse()`:
   - Groq: `chat.completions.create({ tools, tool_choice: "required" })`.
   - OpenAI: `responses.create({ tools: [{type:"function", name, parameters, strict:true}], tool_choice: "required", parallel_tool_calls: false })`.
-- **To finish R9:** the user puts `GROQ_API_KEY` (or `OPENAI_API_KEY`) in `.env`, then runs `node spike/check-llm.mjs`.
+- **R9 result (2026-12-19):** with `GROQ_API_KEY` in `.env`, `node spike/check-llm.mjs` returned one `splitModule(fraud, 2)` call with a valid reason. Groq reported 100 requests and 8,000 tokens as its limits. `npm run test:llm` and `npm run rehearse -- --llm` also passed.
