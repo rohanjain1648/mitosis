@@ -56,7 +56,7 @@
     "flash-sale": {
       "kind": "ramp",
       "from": "current",
-      "to": 900,
+      "to": 400,
       "rampS": 10
     },
     "night": {

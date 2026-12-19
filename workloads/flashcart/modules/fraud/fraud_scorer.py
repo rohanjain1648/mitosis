@@ -11,7 +11,7 @@ import time
 _DEPTH = 6
 _SEED = 1337
 _VERSION = "1.0.0"
-_TREES = int(os.environ.get("MITOSIS_FRAUD_TREES", "2300"))
+_TREES = int(os.environ.get("MITOSIS_FRAUD_TREES", "1800"))
 _SLOW_S = int(os.environ.get("MITOSIS_SLOW_MS", "0")) / 1000.0
 _N_FEATURES = 8
 _INTERNAL = 2 ** _DEPTH - 1  # 63 split nodes per tree

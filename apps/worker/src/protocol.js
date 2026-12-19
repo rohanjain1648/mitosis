@@ -10,5 +10,7 @@ module.exports = Object.freeze({
   STATS: "stats",
   DRAINED: "drained",
   FATAL: "fatal",
+  CALIBRATE: "calibrate",
+  CALIBRATION: "calibration",
   STATS_INTERVAL_MS: 500,
 });

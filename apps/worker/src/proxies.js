@@ -21,16 +21,26 @@ function withTimeout(promise, ms, label) {
 
 function makeProxies(loaded, timings, { callTimeoutMs = 2000 } = {}) {
   const g = {};
-  for (const [m, { classes, copies }] of Object.entries(loaded)) {
+  for (const [m, { classes, copies, embedded = [] }] of Object.entries(loaded)) {
     if (!copies.length) throw new Error(`module ${m} has no copies`);
     let next = 0;
     for (const cls of classes) {
       const proxy = {};
       for (const method of methodNames(copies[0][cls])) {
         proxy[method] = (...args) => {
-          const target = copies[next++ % copies.length][cls];
-          const t0 = performance.now();
-          const call = Promise.resolve().then(() => target[method](...args));
+          const i = next++ % copies.length;
+          const target = copies[i][cls];
+          // Embedded Graft calls run synchronously on this thread: their cost is the synchronous part,
+          // measured when the call actually runs (not while queued behind others). Remote calls are
+          // timed until they settle.
+          let t0 = performance.now();
+          let syncMs = null;
+          const call = Promise.resolve().then(() => {
+            t0 = performance.now();
+            const r = target[method](...args);
+            if (embedded[i]) syncMs = performance.now() - t0;
+            return r;
+          });
           return withTimeout(call, callTimeoutMs, `${cls}.${method}`)
             .catch((e) => {
               const err = e instanceof Error ? e : new Error(String(e));
@@ -38,7 +48,7 @@ function makeProxies(loaded, timings, { callTimeoutMs = 2000 } = {}) {
               throw err;
             })
             .finally(() => {
-              (timings[m] ||= []).push(performance.now() - t0);
+              (timings[m] ||= []).push(syncMs ?? performance.now() - t0);
             });
         };
       }

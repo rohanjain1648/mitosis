@@ -12,8 +12,12 @@ const grafts = {
   pricing: [{ copyName: "pricing-0", config: "fake" }, { copyName: "pricing-1", config: "fake" }],
 };
 
+const children = [];
+test.after(() => { for (const c of children) if (c.exitCode === null) c.kill(); });
+
 function start() {
   const child = fork(WORKER, [], { env: { ...process.env, MITOSIS_FAKE_GRAFTS: "1" }, stdio: ["ignore", "ignore", "inherit", "ipc"] });
+  children.push(child);
   const msgs = [];
   const waiters = [];
   child.on("message", (m) => { msgs.push(m); for (const w of [...waiters]) w(); });
@@ -61,6 +65,18 @@ test("worker emits loop stats", async () => {
   const s = await w.waitFor((m) => m.type === "stats", 3000);
   assert.equal(typeof s.loopP99Ms, "number");
   assert.ok(s.rssBytes > 0 && s.cpuUserUs >= 0 && s.cpuSystemUs >= 0);
+  w.child.kill();
+  await w.exited;
+});
+
+test("worker answers calibrate with per-module service times", async () => {
+  const w = start();
+  w.child.send({ type: "init", workerId: 4, manifestPath: MANIFEST, grafts });
+  await w.waitFor((m) => m.type === "ready");
+  w.child.send({ type: "calibrate", n: 20 });
+  const c = await w.waitFor((m) => m.type === "calibration");
+  assert.deepEqual(Object.keys(c.serviceMs).sort(), ["fraud", "pricing", "recommend"]);
+  for (const v of Object.values(c.serviceMs)) assert.ok(typeof v === "number" && v >= 0);
   w.child.kill();
   await w.exited;
 });

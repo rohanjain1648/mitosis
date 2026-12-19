@@ -41,7 +41,7 @@ class FraudScorerTest(unittest.TestCase):
             FraudScorer.score(*args)
         mean_ms = (time.perf_counter() - t0) * 1000 / len(inputs)
         print(f"\n[fraud] mean score cost: {mean_ms:.3f} ms/call")
-        self.assertGreaterEqual(mean_ms, 1.0)
+        self.assertGreaterEqual(mean_ms, 0.5)
         self.assertLessEqual(mean_ms, 5.0)
 
     def test_model_card(self):

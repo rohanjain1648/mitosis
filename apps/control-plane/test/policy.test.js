@@ -158,3 +158,23 @@ test("planFor turns an action into a placement", () => {
   assert.deepEqual(planFor({ kind: "consolidate", module: "pricing" }, p).modules.pricing, E);
   assert.deepEqual(p.modules.pricing, X(2), "input is not mutated");
 });
+
+test("split sizes replicas from demand, not from saturated throughput", () => {
+  const signals = sig({ sloOk: false, fraud: { busyShare: 0.6, ratePerS: 115, demandPerS: 630, serviceMs: 4.4, projectedShare: 2.77 } });
+  const out = evaluate(signals, st(), mem(), 1_000_000);
+  assert.deepEqual(pick(out.action), { kind: "split", module: "fraud", replicas: 5, rule: 2 });
+});
+
+test("split picks the module with the largest projected share first", () => {
+  const signals = sig({ sloOk: false, fraud: { busyShare: 0.1 }, recommend: { busyShare: 0.5, projectedShare: 2.7, ratePerS: 600 }, pricing: { busyShare: 0.8, projectedShare: 0.6, ratePerS: 1100 } });
+  assert.equal(evaluate(signals, st(), mem(), 1_000_000).action.module, "recommend");
+});
+
+test("heal-merge leaves an overloaded module to scale-up", () => {
+  const m = mem();
+  const s = st({ placement: placement({ fraud: X(1) }) });
+  const signals = sig({ fraud: { mode: "extracted", replicas: 1, errorRate: 0.9, replicaUtil: 2.7, projectedShare: 2.7, hopOverheadMs: 0.3, ratePerS: 600 } });
+  evaluate(signals, s, m, 0);
+  const out = evaluate(signals, s, m, 10_000);
+  assert.deepEqual(pick(out.action), { kind: "scale", module: "fraud", replicas: 2, rule: 3 });
+});

@@ -90,3 +90,37 @@ test("signals with no traffic are well-formed", () => {
   assert.equal(s.modules.fraud.busyShare, 0);
   assert.ok(JSON.stringify(s).length > 0);
 });
+
+test("reset clears windows but keeps the calibration", () => {
+  const t = new Telemetry({});
+  t.setCalibration({ fraud: 2.5 });
+  const now = feed(t);
+  t.recordShed(now - 10);
+  t.reset();
+  const s = t.signals(now - 1, { workers: 1, modules: { fraud: X(1) } });
+  assert.equal(s.e2e.ratePerS, 0);
+  assert.equal(s.shedPerS, 0);
+  assert.equal(s.modules.fraud.serviceMs, 2.5);
+});
+
+test("demandPerS scales calls per order by the offered load", () => {
+  const t = new Telemetry({});
+  t.setCalibration({ fraud: 2.5 });
+  const now = feed(t); // 100 completed orders/s, one fraud call each
+  const s = t.signals(now - 1, { workers: 1, modules: { fraud: X(2) } }, { offeredPerS: 600 });
+  near(s.modules.fraud.demandPerS, 600, 20);
+  assert.equal(s.offeredPerS, 600);
+  near(s.modules.fraud.replicaUtil, (600 * 2.5) / (1000 * 2), 0.03);
+  near(s.modules.fraud.projectedShare, (600 * 2.5) / 1000, 0.05);
+  near(s.modules.fraud.ratePerS, 100, 3);
+});
+
+test("busyShare of an embedded module counts its calibrated cost when calls return before the native work is done", () => {
+  const t = new Telemetry({});
+  t.setCalibration({ fraud: 2.7 });
+  const now = feed(t, { fraudMs: 0.1, rate: 200 }); // async native calls: ~0.1 ms of measured JS time each
+  const s = t.signals(now - 1, { workers: 1, modules: { fraud: E } }, { offeredPerS: 400 });
+  near(s.modules.fraud.busyShare, (400 * 2.7) / 1000, 0.05);
+  const two = t.signals(now - 1, { workers: 2, modules: { fraud: E } }, { offeredPerS: 400 });
+  near(two.modules.fraud.busyShare, (400 * 2.7) / 2000, 0.03);
+});

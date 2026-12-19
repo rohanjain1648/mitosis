@@ -12,6 +12,7 @@ const POLICY_DEFAULTS = Object.freeze({
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const pct = (x) => `${Math.round(x * 100)}%`;
+const demand = (s) => Math.max(s.ratePerS || 0, s.demandPerS || 0);
 const ms = (x) => `${Number(x).toFixed(x < 1 ? 2 : 1)} ms`;
 
 function replicasFor(ratePerS, serviceMs, cfg = POLICY_DEFAULTS) {
@@ -49,20 +50,21 @@ function candidates(signals, state, memory, nowMs, cfg) {
   // Rule 1 (heal-merge): error rate > 5% for 10 s on an extracted module.
   for (const m of mods) {
     const s = sig(m);
-    const held = dwell(memory, `heal:${m}`, extracted(m) && s.errorRate > cfg.healErrorRate, nowMs);
+    // Overload errors (replicas past the scale-up threshold) are scale-up's job, not a reason to merge.
+    const held = dwell(memory, `heal:${m}`, extracted(m) && s.errorRate > cfg.healErrorRate && !(s.replicaUtil > cfg.scaleUpUtil), nowMs);
     if (held >= cfg.healErrorMs) {
       out.push({ kind: "merge", module: m, rule: 1,
         rationale: `${m} has failed ${pct(s.errorRate)} of its calls for ${Math.round(held / 1000)} s despite respawns, so it goes back in-process where there is no hop to fail.`,
         expected: `${m} errors drop to about 0 once it runs embedded.` });
     }
   }
-  // Rule 2 (split): embedded, under pressure, busy share > 40%.
-  for (const m of mods) {
+  // Rule 2 (split): embedded, under pressure, busy share > 40%. Heaviest real cost first; sized from demand.
+  for (const m of mods.slice().sort((a, b) => (sig(b).projectedShare || 0) - (sig(a).projectedShare || 0))) {
     const s = sig(m);
     if (extracted(m) || !pressure.length || !(s.busyShare > cfg.splitShare)) continue;
-    const n = replicasFor(s.ratePerS, s.serviceMs, cfg);
+    const n = replicasFor(demand(s), s.serviceMs, cfg);
     out.push({ kind: "split", module: m, replicas: n, rule: 2,
-      rationale: `${m} takes ${pct(s.busyShare)} of worker time while ${pressure.join(" and ")}; at ${Math.round(s.ratePerS)}/s × ${ms(s.serviceMs)} it needs ${n} replica${n > 1 ? "s" : ""} at ${pct(cfg.targetUtil)} utilisation.`,
+      rationale: `${m} takes ${pct(s.busyShare)} of worker time while ${pressure.join(" and ")}; at ${Math.round(demand(s))}/s × ${ms(s.serviceMs)} it needs ${n} replica${n > 1 ? "s" : ""} at ${pct(cfg.targetUtil)} utilisation.`,
       expected: `p99 back under ${cfg.sloP99Ms} ms and about ${pct(s.busyShare)} of worker time freed.` });
   }
   // Rule 3 (scale up): replica utilisation > 0.75.
@@ -71,7 +73,7 @@ function candidates(signals, state, memory, nowMs, cfg) {
     if (!extracted(m) || !(s.replicaUtil > cfg.scaleUpUtil) || replicas(m) >= cfg.maxReplicas) continue;
     const n = replicas(m) + 1;
     out.push({ kind: "scale", module: m, replicas: n, rule: 3,
-      rationale: `${m} replicas run at ${pct(s.replicaUtil)} utilisation (${Math.round(s.ratePerS)}/s × ${ms(s.serviceMs)} over ${replicas(m)}), above ${pct(cfg.scaleUpUtil)}; adding one.`,
+      rationale: `${m} replicas run at ${pct(s.replicaUtil)} utilisation (${Math.round(demand(s))}/s × ${ms(s.serviceMs)} over ${replicas(m)}), above ${pct(cfg.scaleUpUtil)}; adding one.`,
       expected: `utilisation falls to about ${pct((s.replicaUtil * replicas(m)) / n)} across ${n} replicas.` });
   }
   // Rule 4 (merge chatty): hop > 2 × service, projected share < 30%, worker CPU < 60%.
@@ -96,11 +98,11 @@ function candidates(signals, state, memory, nowMs, cfg) {
   // Rule 6 (scale down): utilisation < 0.25 for 20 s → replicasFor in one step.
   for (const m of mods) {
     const s = sig(m);
-    const n = extracted(m) ? replicasFor(s.ratePerS, s.serviceMs, cfg) : 0;
+    const n = extracted(m) ? replicasFor(demand(s), s.serviceMs, cfg) : 0;
     const held = dwell(memory, `scaledown:${m}`, extracted(m) && s.replicaUtil < cfg.scaleDownUtil && n < replicas(m), nowMs);
     if (held >= cfg.dwellMs) {
       out.push({ kind: "scale", module: m, replicas: n, rule: 6,
-        rationale: `${m} replicas have run at ${pct(s.replicaUtil)} utilisation for ${Math.round(held / 1000)} s; ${Math.round(s.ratePerS)}/s × ${ms(s.serviceMs)} needs only ${n}.`,
+        rationale: `${m} replicas have run at ${pct(s.replicaUtil)} utilisation for ${Math.round(held / 1000)} s; ${Math.round(demand(s))}/s × ${ms(s.serviceMs)} needs only ${n}.`,
         expected: `${replicas(m) - n} fewer process${replicas(m) - n > 1 ? "es" : ""}, utilisation near ${pct(cfg.targetUtil)}.` });
     }
   }

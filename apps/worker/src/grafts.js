@@ -32,11 +32,13 @@ function loadGrafts(spec) {
   for (const [m, copies] of Object.entries(spec)) {
     if (copies.length > 6) throw new Error(`module ${m}: at most 6 copies (got ${copies.length})`);
     const mods = copies.map((c, i) => loadCopy(m, i, c));
-    loaded[m] = { classes: Object.keys(mods[0]).filter((k) => k !== "GraftConfig" && k !== "default" && k !== "__esModule"), copies: mods };
+    const embedded = copies.map((c) => process.env.MITOSIS_FAKE_GRAFTS === "1" || /host=inMemory/i.test(c.config));
+    loaded[m] = { classes: Object.keys(mods[0]).filter((k) => k !== "GraftConfig" && k !== "default" && k !== "__esModule"), copies: mods, embedded };
   }
   return loaded;
 }
 
+const DIGEST_N = 50;
 const COUNTRIES = ["DE", "US", "IN", "BR", "NG", "FR", "JP", "GB"];
 const sku = (i) => `SKU-${String((i * 47) % 1000).padStart(4, "0")}`;
 const DIGEST_INPUTS = {
@@ -46,7 +48,7 @@ const DIGEST_INPUTS = {
     await g.PricingEngine.shippingCost(["A", "B", "C"][i % 3], 100 + i * 350)],
 };
 
-// Warm every copy with whoami(), then digest 20 fixed inputs per module (parity check, Task 20).
+// Warm every copy with whoami(), then digest 50 fixed inputs per module (parity check, Task 20).
 async function warmAndDigest(loaded, opts = {}) {
   await Promise.all(Object.values(loaded).flatMap(({ classes, copies }) =>
     copies.flatMap((copy) => classes.filter((c) => typeof copy[c].whoami === "function").map((c) => quiet(() => copy[c].whoami())))));
@@ -57,7 +59,7 @@ async function warmAndDigest(loaded, opts = {}) {
     for (const cls of entry.classes) {
       const input = DIGEST_INPUTS[cls];
       if (!input) continue;
-      for (let i = 0; i < 20; i++) out.push(await input(g, i));
+      for (let i = 0; i < DIGEST_N; i++) out.push(await input(g, i));
     }
     digests[m] = crypto.createHash("sha1").update(JSON.stringify(out)).digest("hex");
   }

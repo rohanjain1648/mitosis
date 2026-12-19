@@ -73,5 +73,10 @@ process.on("message", (msg) => {
     });
   }
   if (msg.type === P.DRAIN) return void onDrain(msg);
+  if (msg.type === P.CALIBRATE) {
+    return void require("../control-plane/src/calibrate").calibrate(loaded, msg.n || 200)
+      .then((serviceMs) => send({ type: P.CALIBRATION, serviceMs }))
+      .catch((e) => send({ type: P.CALIBRATION, serviceMs: null, error: String(e && e.message || e) }));
+  }
 });
 process.on("disconnect", () => process.exit(0));

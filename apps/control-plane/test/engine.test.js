@@ -197,3 +197,85 @@ test("crashed worker slot is replaced", async () => {
   assert.equal(engine.workers().length, 1);
   assert.notEqual(engine.workers()[0], w0);
 });
+
+test("a failed heal is remembered in unhealed until a later heal works", async () => {
+  const { engine, supervisor } = rig();
+  await engine.apply(MONO, { actor: "boot", reason: "x" });
+  await engine.apply({ ...MONO, modules: { ...MONO.modules, fraud: { mode: "extracted", replicas: 1 } } }, { actor: "user", reason: "split" });
+  const realRespawn = supervisor.respawn.bind(supervisor);
+  supervisor.respawn = async () => { throw new Error("port busy"); };
+  const r = supervisor.replicas("fraud")[0];
+  supervisor.kill(r);
+  await sleep(30);
+  assert.deepEqual(engine.unhealed, [r]);
+  supervisor.respawn = realRespawn;
+  await engine.healReplica(r);
+  assert.deepEqual(engine.unhealed, []);
+});
+
+test("engine emits worker-ready with the worker and its placement", async () => {
+  const { engine } = rig();
+  const seen = [];
+  engine.on("worker-ready", (w, p) => seen.push([w.id, p.workers]));
+  await engine.apply(MONO, { actor: "boot", reason: "x" });
+  assert.deepEqual(seen, [[0, 1]]);
+});
+
+test("retiring a slow but progressing worker drops nothing", async () => {
+  const supervisor = new FakeSupervisor();
+  // Serial worker: one order every 15 ms, so 30 queued orders need ~450 ms, far beyond the 60 ms stall limit.
+  const realStart = supervisor.startWorker.bind(supervisor);
+  supervisor.startWorker = async (spec, id) => {
+    const w = await realStart(spec, id);
+    const queue = [];
+    let busy = false;
+    const pump = () => {
+      if (busy || !queue.length) return;
+      busy = true;
+      const m = queue.shift();
+      setTimeout(() => { busy = false; w.pending--; supervisor.emit("worker-message", w, { type: "result", id: m.id, ok: true, decision: "approved", amount: 1, timings: {}, flowMs: 1 }); pump(); }, 15);
+    };
+    w.send = (m) => { if (m.type === "order") { w.pending++; queue.push(m); pump(); } };
+    return w;
+  };
+  supervisor.stopWorker = async (w) => { w.state = "dead"; };
+  const router = new Router({});
+  const engine = new PlacementEngine({ supervisor, router, manifest, root: "C:\\w", drainStallMs: 60 });
+  await engine.apply(MONO, { actor: "boot", reason: "x" });
+  for (let i = 0; i < 30; i++) router.dispatch({ id: i }, Date.now());
+  const rec = await engine.apply({ ...MONO, workers: 1, modules: { ...MONO.modules, fraud: { mode: "extracted", replicas: 1 } } }, { actor: "user", reason: "split" });
+  assert.equal(rec.dropped, 0);
+});
+
+test("retiring a stalled worker counts its orders as dropped after the stall limit", async () => {
+  const supervisor = new FakeSupervisor();
+  const realStart = supervisor.startWorker.bind(supervisor);
+  let first = true;
+  supervisor.startWorker = async (spec, id) => {
+    const w = await realStart(spec, id);
+    if (first) { first = false; w.send = () => {}; } // never answers
+    return w;
+  };
+  supervisor.stopWorker = async (w) => { w.state = "dead"; };
+  const router = new Router({});
+  const engine = new PlacementEngine({ supervisor, router, manifest, root: "C:\\w", drainStallMs: 60 });
+  await engine.apply(MONO, { actor: "boot", reason: "x" });
+  for (let i = 0; i < 5; i++) router.dispatch({ id: i }, Date.now());
+  const t0 = Date.now();
+  const rec = await engine.apply({ ...MONO, workers: 1, modules: { ...MONO.modules, fraud: { mode: "extracted", replicas: 1 } } }, { actor: "user", reason: "split" });
+  assert.equal(rec.dropped, 5);
+  assert.ok(Date.now() - t0 < 2000);
+});
+
+test("migration records keep a few error samples", async () => {
+  let failing = false;
+  const { engine, router } = rig({ failResults: () => failing });
+  await engine.apply(MONO, { actor: "boot", reason: "x" });
+  failing = true;
+  const p = engine.apply({ ...MONO, workers: 2 }, { actor: "user", reason: "more" });
+  await pump(router, p);
+  const rec = await p;
+  assert.ok(rec.errors > 0);
+  assert.ok(rec.errorSamples.length >= 1 && rec.errorSamples.length <= 3);
+  assert.match(rec.errorSamples[0], /replica gone/);
+});

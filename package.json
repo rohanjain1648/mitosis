@@ -16,7 +16,7 @@
     "demo": "node scripts/demo.mjs",
     "rehearse": "node scripts/rehearse.mjs",
     "test": "npm test -w apps/control-plane -w apps/worker && python -m unittest discover -s workloads/flashcart/tests/python && node scripts/build-java.mjs --check",
-    "test:integration": "node --test \"apps/control-plane/test/integration/*.test.js\"",
+    "test:integration": "node --test --test-concurrency=1 \"apps/control-plane/test/integration/*.test.js\"",
     "test:llm": "node scripts/test-llm.mjs"
   }
 }

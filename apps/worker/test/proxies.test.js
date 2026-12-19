@@ -44,3 +44,19 @@ test("a rejected call carries its module name", async () => {
   const g2 = makeProxies({ pricing: { classes: ["Echo"], copies: [copy("a", [])] } }, {}, { callTimeoutMs: 20 });
   await assert.rejects(g2.Echo.never(), (e) => e.mitosisModule === "pricing");
 });
+
+test("timings of synchronous (embedded-style) calls do not include calls queued ahead of them", async () => {
+  const spin = (ms) => { const end = process.hrtime.bigint() + BigInt(ms * 1e6); while (process.hrtime.bigint() < end); };
+  const timings = {};
+  const g = makeProxies({ pricing: { classes: ["P"], copies: [{ P: { quote: async () => { spin(5); return 1; } } }], embedded: [true] } }, timings);
+  await Promise.all([g.P.quote(), g.P.quote(), g.P.quote(), g.P.quote()]);
+  assert.equal(timings.pricing.length, 4);
+  assert.ok(Math.max(...timings.pricing) < 9, JSON.stringify(timings.pricing));
+});
+
+test("remote copies are timed until the call settles", async () => {
+  const timings = {};
+  const g = makeProxies({ fraud: { classes: ["F"], copies: [{ F: { score: () => new Promise((r) => setTimeout(() => r(0.1), 30)) } }], embedded: [false] } }, timings);
+  await g.F.score();
+  assert.ok(timings.fraud[0] >= 25, String(timings.fraud[0]));
+});

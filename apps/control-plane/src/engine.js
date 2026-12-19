@@ -15,13 +15,15 @@ class MigrationInProgress extends Error {
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 class PlacementEngine extends EventEmitter {
-  constructor({ supervisor, router, manifest, root, initial, drainMs = 3000, autoHeal = true }) {
+  constructor({ supervisor, router, manifest, root, initial, drainMs = 3000, drainStallMs = 3000, drainMaxMs = 60000, autoHeal = true }) {
     super();
     this.supervisor = supervisor;
     this.router = router;
     this.manifest = manifest;
     this.root = root;
     this.drainMs = drainMs;
+    this.drainStallMs = drainStallMs;
+    this.drainMaxMs = drainMaxMs;
     this._placement = initial ? clone(initial) : { workers: 0, modules: Object.fromEntries(Object.keys(manifest.modules).map((m) => [m, { mode: "embedded" }])) };
     this._migration = null;
     this.slots = []; // slot index -> Worker
@@ -29,6 +31,7 @@ class PlacementEngine extends EventEmitter {
     this.nextWorkerId = 0;
     this.lostOrders = 0;
     this.history = [];
+    this.unhealed = []; // replicas whose respawn failed; the autopilot retries them
 
     supervisor.on("worker-message", (w, msg) => this._onWorkerMessage(w, msg));
     supervisor.on("replica-exit", (r) => {
@@ -55,7 +58,10 @@ class PlacementEngine extends EventEmitter {
     if (msg.type === "result") {
       const res = this.router.onResult(w.id, msg);
       if (!res) return;
-      if (!res.ok && this._migration) this._migration.errors++;
+      if (!res.ok && this._migration) {
+        this._migration.errors++;
+        if (this._migration.errorSamples.length < 3) this._migration.errorSamples.push(`${res.errorModule || "?"}: ${res.error || "error"}`);
+      }
       this.emit("result", res);
     } else if (msg.type === "stats") {
       this.emit("stats", w, msg);
@@ -91,9 +97,11 @@ class PlacementEngine extends EventEmitter {
     return eps;
   }
 
-  _startWorker(placement, slot) {
+  async _startWorker(placement, slot) {
     const spec = workerSpecFor(placement, this._endpoints(placement), this.manifest, this.root, slot);
-    return this.supervisor.startWorker(spec, this.nextWorkerId++);
+    const w = await this.supervisor.startWorker(spec, this.nextWorkerId++);
+    this.emit("worker-ready", w, clone(placement));
+    return w;
   }
 
   async _startReplica(module, index) {
@@ -117,7 +125,19 @@ class PlacementEngine extends EventEmitter {
     if (old) await this._retire(old, rec);
   }
 
+  // Out of the router already: wait while the worker keeps answering its backlog (a stall of
+  // drainStallMs, or drainMaxMs overall, ends the wait), then drain and stop it.
   async _retire(w, rec) {
+    const start = Date.now();
+    let last = this.router.inflight(w.id);
+    let lastProgress = start;
+    while (last > 0 && w.state !== "dead") {
+      const now = Date.now();
+      if (now - lastProgress > this.drainStallMs || now - start > this.drainMaxMs) break;
+      await new Promise((r) => setTimeout(r, Math.max(5, Math.min(50, this.drainStallMs / 4))));
+      const n = this.router.inflight(w.id);
+      if (n < last) { last = n; lastProgress = Date.now(); }
+    }
     if (w.state !== "dead") await this.supervisor.stopWorker(w, { drainMs: this.drainMs });
     const lost = this.router.dropWorker(w.id);
     if (rec) rec.dropped += lost;
@@ -129,7 +149,7 @@ class PlacementEngine extends EventEmitter {
     if (invalid) throw new Error(`invalid plan: ${invalid}`);
     const from = this.placement;
     const to = clone(desired);
-    const rec = { id: crypto.randomUUID(), actor, reason, from, to, startedAt: Date.now(), endedAt: null, durationMs: null, dropped: 0, errors: 0 };
+    const rec = { id: crypto.randomUUID(), actor, reason, from, to, startedAt: Date.now(), endedAt: null, durationMs: null, dropped: 0, errors: 0, errorSamples: [] };
     this._migration = rec;
     this.emit("migration-start", rec);
     const started = [];
@@ -180,7 +200,14 @@ class PlacementEngine extends EventEmitter {
   async healReplica(r) {
     const inUse = (p) => p && p.modules[r.module] && p.modules[r.module].mode === "extracted" && r.index < p.modules[r.module].replicas;
     if (!inUse(this._placement) && !(this._migration && inUse(this._migration.to))) return;
-    const nr = await this.supervisor.respawn(r);
+    let nr;
+    try {
+      nr = await this.supervisor.respawn(r);
+    } catch (e) {
+      if (!this.unhealed.includes(r)) this.unhealed.push(r);
+      throw e;
+    }
+    this.unhealed = this.unhealed.filter((x) => x !== r && !(x.module === r.module && x.index === r.index));
     (this.ports[r.module] ||= {})[r.index] = nr.port;
     this.emit("healed", nr);
   }

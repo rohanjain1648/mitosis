@@ -35,6 +35,7 @@ const STALE_MS = 3000;
 
 class Telemetry {
   constructor({ shortMs = 5000, longMs = 15000, sloP99Ms = 150 } = {}) {
+    this.opts = { shortMs, longMs, sloP99Ms };
     this.shortMs = shortMs;
     this.longMs = longMs;
     this.sloP99Ms = sloP99Ms;
@@ -93,12 +94,19 @@ class Telemetry {
     this.procs.set(pid, { cpuPct, rssBytes, at: nowMs });
   }
 
+  reset() {
+    const cal = this.calibration;
+    Object.assign(this, new Telemetry(this.opts));
+    this.calibration = cal;
+  }
+
   setCalibration(cal) {
     this.calibration = { ...this.calibration, ...cal };
   }
 
-  signals(nowMs, placement) {
+  signals(nowMs, placement, { offeredPerS } = {}) {
     const e2e = this.e2e.stats(nowMs);
+    const orders = e2e.count + e2e.errors;
     const e2eLong = this.e2eLong.stats(nowMs);
     const workers = Math.max(1, placement.workers || 0);
     const modules = {};
@@ -111,16 +119,22 @@ class Telemetry {
       const extracted = spec.mode === "extracted";
       const serviceMs = this.calibration[m] ?? (extracted ? 0 : meanMs);
       const ratePerS = calls.ratePerS;
+      // Demand: calls per completed order × offered load (a saturated worker under-reports throughput).
+      const demandPerS = offeredPerS != null && orders > 0 ? (calls.count / orders) * offeredPerS : ratePerS;
+      const rate = Math.max(ratePerS, demandPerS);
       modules[m] = {
         mode: spec.mode,
         replicas: extracted ? spec.replicas : 0,
         callP99Ms: calls.p99,
         callP50Ms: calls.p50,
         ratePerS,
+        demandPerS,
         serviceMs,
-        busyShare: extracted ? 0 : busyMs / (this.shortMs * workers),
-        projectedShare: (ratePerS * serviceMs) / (1000 * workers),
-        replicaUtil: extracted ? (ratePerS * serviceMs) / (1000 * spec.replicas) : null,
+        // Embedded Graft calls return before the native runtime finishes, so measured JS time under-counts:
+        // take the larger of it and the calibrated cost of the demand.
+        busyShare: extracted ? 0 : Math.max(busyMs / (this.shortMs * workers), (rate * serviceMs) / (1000 * workers)),
+        projectedShare: (rate * serviceMs) / (1000 * workers),
+        replicaUtil: extracted ? (rate * serviceMs) / (1000 * spec.replicas) : null,
         hopOverheadMs: extracted ? (n ? meanMs - serviceMs : 0) : null,
         errorRate: calls.count ? Math.min(1, errs / calls.count) : 0,
       };
@@ -143,6 +157,7 @@ class Telemetry {
       e2e: { p50: e2e.p50, p95: e2e.p95, p99: e2e.p99, ratePerS: e2e.ratePerS, errorRate: e2e.errorRate },
       e2eLong: { p50: e2eLong.p50, p95: e2eLong.p95, p99: e2eLong.p99, ratePerS: e2eLong.ratePerS, errorRate: e2eLong.errorRate },
       sloOk: e2e.p99 <= this.sloP99Ms,
+      offeredPerS: offeredPerS ?? null,
       workerCpu,
       loopLagP99Ms,
       rssTotalBytes,
