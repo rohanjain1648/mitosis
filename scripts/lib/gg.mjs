@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const GG = path.join(ROOT, "tools", "gg", "bin", "gg.exe");
 export const LOGS = path.join(ROOT, "run", "logs");
-export const DEFAULT_PYTHON_DLL = `${process.env.LOCALAPPDATA}\\Programs\\Python\\Python312\\python312.dll`;
+import { homedir } from "node:os";
+/** Where the python.org installer puts python312.dll for the current user. */
+export const DEFAULT_PYTHON_DLL = path.win32.join(process.env.LOCALAPPDATA || path.win32.join(homedir(), "AppData", "Local"), "Programs", "Python", "Python312", "python312.dll");
 
 /** Environment a gg (or a worker) needs for the given runtime. */
 export function runtimeEnv(runtime) {

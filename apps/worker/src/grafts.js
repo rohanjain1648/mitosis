@@ -3,10 +3,13 @@
 const crypto = require("node:crypto");
 const { fakeModule } = require("./fakes");
 const { makeProxies } = require("./proxies");
+const path = require("node:path");
+const os = require("node:os");
 
 const DEFAULT_ENV = {
   HYPERTUBE_KEY: "f7GZ-De6k-Mx4p-t7FN-q5DC",
-  HYPERTUBE_PYTHON_RUNTIME_PATH: `${process.env.LOCALAPPDATA}\\Programs\\Python\\Python312\\python312.dll`,
+  // The supervisor always passes this; the fallback is where the python.org installer puts it.
+  HYPERTUBE_PYTHON_RUNTIME_PATH: path.win32.join(process.env.LOCALAPPDATA || path.win32.join(os.homedir(), "AppData", "Local"), "Programs", "Python", "Python312", "python312.dll"),
 };
 
 function quiet(fn) {

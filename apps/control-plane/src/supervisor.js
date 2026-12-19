@@ -9,7 +9,12 @@ const { allocatePort, isPortFree } = require("./ports");
 const pidfile = require("./pidfile");
 
 const MAX_REPLICAS = 6;
-const DEFAULT_PYTHON_DLL = `${process.env.LOCALAPPDATA}\\Programs\\Python\\Python312\\python312.dll`;
+/** Where the python.org installer puts python312.dll for the current user. */
+function defaultPythonDll(env = process.env) {
+  const local = env.LOCALAPPDATA || path.win32.join(require("node:os").homedir(), "AppData", "Local");
+  return path.win32.join(local, "Programs", "Python", "Python312", "python312.dll");
+}
+const DEFAULT_PYTHON_DLL = defaultPythonDll();
 const HYPERTUBE_KEY = "f7GZ-De6k-Mx4p-t7FN-q5DC"; // the Graftcode docs' public tutorial key
 
 function probeStatus(port) {
@@ -241,4 +246,4 @@ class Supervisor extends EventEmitter {
   }
 }
 
-module.exports = { Supervisor, probeStatus, MAX_REPLICAS };
+module.exports = { Supervisor, probeStatus, MAX_REPLICAS, defaultPythonDll };

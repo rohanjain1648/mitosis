@@ -198,3 +198,9 @@ test("respawn can add env for the new replica", async () => {
   assert.equal(log[0].opts.env.MITOSIS_SLOW_MS, undefined);
   await sup.shutdown();
 });
+
+test("the default python312.dll follows LOCALAPPDATA, not one machine's user folder", () => {
+  const { defaultPythonDll } = require("../src/supervisor");
+  assert.equal(defaultPythonDll({ LOCALAPPDATA: "E:\\Users\\sam\\AppData\\Local" }),
+    path.win32.join("E:\\Users\\sam\\AppData\\Local", "Programs", "Python", "Python312", "python312.dll"));
+});
