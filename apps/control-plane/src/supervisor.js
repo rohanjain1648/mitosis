@@ -92,7 +92,7 @@ class Supervisor extends EventEmitter {
     return this._workers.filter((w) => w.state !== "dead");
   }
 
-  async startReplica(module, index, ports) {
+  async startReplica(module, index, ports, extraEnv = {}) {
     const mod = this.manifest.modules[module];
     if (!mod) throw new Error(`unknown module: ${module}`);
     const live = this._replicas.filter((r) => r.state !== "dead");
@@ -105,7 +105,7 @@ class Supervisor extends EventEmitter {
     }
     const receiver = path.join(this.workloadDir, mod.receiver);
     const args = ["--modules", receiver, "--port", String(port), "--httpPort", String(httpPort), "--GMA=0", "--GSMU=0"];
-    const env = this.baseEnv();
+    const env = { ...this.baseEnv(), ...extraEnv };
     if (mod.runtime === "python") env.HYPERTUBE_PYTHON_RUNTIME_PATH ||= DEFAULT_PYTHON_DLL;
     const child = this.spawnFn(this.ggPath, args, { cwd: this.root, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     const r = { module, index, port, httpPort, pid: child.pid, state: "starting" };
@@ -147,10 +147,18 @@ class Supervisor extends EventEmitter {
     this._replicas = this._replicas.filter((x) => x !== r);
   }
 
-  async respawn(r) {
+  async respawn(r, { env = {} } = {}) {
     if (r.state !== "dead") await this.stopReplica(r);
     this._replicas = this._replicas.filter((x) => x !== r);
-    return this.startReplica(r.module, r.index, { port: r.port, httpPort: r.httpPort });
+    return this.startReplica(r.module, r.index, { port: r.port, httpPort: r.httpPort }, env);
+  }
+
+  // Crash simulation (chaos): kill the replica's tree without marking it as stopping, so replica-exit fires.
+  async killReplica(r) {
+    if (r.state === "dead") return;
+    const exited = new Promise((resolve) => r._child.once("exit", resolve));
+    await this.killTree(r.pid);
+    await Promise.race([exited, sleep(5000)]);
   }
 
   async startWorker(spec, workerId) {

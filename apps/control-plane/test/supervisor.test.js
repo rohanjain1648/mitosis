@@ -165,3 +165,26 @@ test("cleanupStale kills recorded pids", async () => {
 test("cleanupStale tolerates a missing file", async () => {
   assert.equal(await cleanupStale(path.join(os.tmpdir(), "mitosis-none-" + Date.now() + ".json")), 0);
 });
+
+test("killReplica simulates a crash: replica-exit fires", async () => {
+  const log = [];
+  const { sup, killed } = makeSup(log);
+  const r = await sup.startReplica("fraud", 0);
+  const exits = [];
+  sup.on("replica-exit", (x) => exits.push(x));
+  await sup.killReplica(r);
+  assert.deepEqual(killed, [r.pid]);
+  assert.equal(exits.length, 1);
+  assert.equal(r.state, "dead");
+  await sup.shutdown();
+});
+
+test("respawn can add env for the new replica", async () => {
+  const log = [];
+  const { sup } = makeSup(log);
+  const r = await sup.startReplica("fraud", 0);
+  await sup.respawn(r, { env: { MITOSIS_SLOW_MS: "20" } });
+  assert.equal(log[1].opts.env.MITOSIS_SLOW_MS, "20");
+  assert.equal(log[0].opts.env.MITOSIS_SLOW_MS, undefined);
+  await sup.shutdown();
+});
