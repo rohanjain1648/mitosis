@@ -10,7 +10,7 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 120000,
   workers: 1,
-  globalSetup: "./e2e/global-setup.ts",
   use: { baseURL: "http://localhost:5173", launchOptions: { executablePath } },
-  webServer: { command: "npx vite --port 5173 --strictPort", url: "http://localhost:5173", reuseExistingServer: true, timeout: 120000 },
+  // The e2e runs against the real thing: npm run demo (control plane + built UI); an already-running demo is reused.
+  webServer: { command: "node ../../scripts/demo.mjs", url: "http://localhost:5173", reuseExistingServer: true, timeout: 180000 },
 });
