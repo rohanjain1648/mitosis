@@ -145,6 +145,22 @@ test("429 → held, and canCall stays false until retry-after has passed", async
   assert.equal(budget.canCall(1_000_000 + 20_001), true);
 });
 
+test("429 insufficient_quota (no credits) → held for 10 min and the transcript names billing, not a rate limit", async () => {
+  const err = Object.assign(new Error("429 You have no credits remaining. Add credits to continue using the API."), {
+    status: 429, code: "insufficient_quota", headers: {},
+  });
+  const budget = new Budget({ minIntervalMs: 0 });
+  const { arch } = makeArchitect({ script: [err], budget, nowMs: 1_000_000 });
+  const res = await arch.episode(null);
+  assert.equal(res.outcome, "held");
+  assert.equal(budget.canCall(1_000_000 + 60_000), false, "a 30 s retry cannot fix billing");
+  assert.equal(budget.canCall(1_000_000 + 600_001), true);
+  const last = arch.transcript(5).at(-1);
+  assert.equal(last.role, "error");
+  assert.match(last.text, /no API credits/);
+  assert.doesNotMatch(last.text, /rate limited/);
+});
+
 test("Budget: min interval, session cap, quota headers", () => {
   const b = new Budget({ minIntervalMs: 8000, maxCalls: 2, maxSessionMs: 60000 });
   assert.equal(b.canCall(0), true);

@@ -147,6 +147,13 @@ class Architect {
 
   _failure(e, kind, extra = {}) {
     const msg = this._redact(e?.message || String(e));
+    // OpenAI answers an account with no credits with a 429 too; a 30 s retry cannot fix billing.
+    if (e?.status === 429 && (e.code === "insufficient_quota" || /no credits|insufficient_quota|exceeded your current quota/i.test(msg))) {
+      this.budget.note429(600, this.now());
+      this._entry({ kind, role: "error", text: "no API credits on this account (insufficient_quota); the policy decides. Add credits on the provider's billing page; the architect tries again in 10 min.", ...extra });
+      this.log("architect: no API credits, holding 10 min");
+      return "held";
+    }
     if (e?.status === 429) {
       const ra = header(e.headers, "retry-after");
       this.budget.note429(ra, this.now());

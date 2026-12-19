@@ -66,6 +66,9 @@ await arch.idle();
 const asked = arch.transcript(200).slice(before).filter((e) => e.askId === id || e.kind === "ask");
 asked.forEach(show);
 if (!asked.some((e) => e.role === "answer")) failures.push("ask produced no answer");
+// A refused call (429, no credits, timeout, error) means the LLM was never tested: not a pass.
+const refused = arch.transcript(200).filter((e) => e.role === "error");
+if (refused.length) failures.push(`the provider refused ${refused.length} call(s): ${refused[0].text}`);
 console.log(`quota: ${JSON.stringify(budget.quota)}`);
 
 if (failures.length) {
