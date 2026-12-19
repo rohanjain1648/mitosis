@@ -1,0 +1,54 @@
+{
+  "module": "fraud",
+  "graft": "@graft/pypi-flashcart-fraud",
+  "library": {
+    "group": "",
+    "name": "flashcart-fraud",
+    "version": "1.0.0",
+    "runtime": "Python >=3.8"
+  },
+  "classes": {
+    "FraudScorer": {
+      "namespace": "fraud_scorer",
+      "staticMethods": [
+        {
+          "name": "score",
+          "returns": "float",
+          "params": [
+            {
+              "name": "amount",
+              "type": "float"
+            },
+            {
+              "name": "items",
+              "type": "int"
+            },
+            {
+              "name": "country",
+              "type": "str"
+            },
+            {
+              "name": "account_age_days",
+              "type": "int"
+            },
+            {
+              "name": "velocity",
+              "type": "int"
+            }
+          ]
+        },
+        {
+          "name": "model_card",
+          "returns": "str",
+          "params": []
+        },
+        {
+          "name": "whoami",
+          "returns": "str",
+          "params": []
+        }
+      ],
+      "instanceMethods": []
+    }
+  }
+}

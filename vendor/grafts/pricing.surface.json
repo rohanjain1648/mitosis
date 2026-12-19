@@ -1,0 +1,55 @@
+{
+  "module": "pricing",
+  "graft": "@graft/maven-groupid_dev-mitosis_artifactid_flashcart-pricing",
+  "library": {
+    "group": "dev.mitosis",
+    "name": "flashcart-pricing",
+    "version": "1.0.0",
+    "runtime": "JVM"
+  },
+  "classes": {
+    "PricingEngine": {
+      "namespace": "flashcart",
+      "staticMethods": [
+        {
+          "name": "whoami",
+          "returns": "String",
+          "params": []
+        },
+        {
+          "name": "shippingCost",
+          "returns": "double",
+          "params": [
+            {
+              "name": "zone",
+              "type": "String"
+            },
+            {
+              "name": "grams",
+              "type": "int"
+            }
+          ]
+        },
+        {
+          "name": "quote",
+          "returns": "double",
+          "params": [
+            {
+              "name": "sku",
+              "type": "String"
+            },
+            {
+              "name": "qty",
+              "type": "int"
+            },
+            {
+              "name": "tier",
+              "type": "String"
+            }
+          ]
+        }
+      ],
+      "instanceMethods": []
+    }
+  }
+}

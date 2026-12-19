@@ -1,0 +1,37 @@
+{
+  "module": "recommend",
+  "graft": "@graft/pypi-flashcart-recommend",
+  "library": {
+    "group": "",
+    "name": "flashcart-recommend",
+    "version": "1.0.0",
+    "runtime": "Python >=3.8"
+  },
+  "classes": {
+    "Recommender": {
+      "namespace": "recommender",
+      "staticMethods": [
+        {
+          "name": "suggest",
+          "returns": "str",
+          "params": [
+            {
+              "name": "sku",
+              "type": "str"
+            },
+            {
+              "name": "count",
+              "type": "int"
+            }
+          ]
+        },
+        {
+          "name": "whoami",
+          "returns": "str",
+          "params": []
+        }
+      ],
+      "instanceMethods": []
+    }
+  }
+}

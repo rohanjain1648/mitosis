@@ -7,5 +7,25 @@
   "license": "MIT",
   "scripts": {
     "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@mitosis-graft/fraud-0": "file:../../vendor/grafts/fraud.tgz",
+    "@mitosis-graft/fraud-1": "file:../../vendor/grafts/fraud.tgz",
+    "@mitosis-graft/fraud-2": "file:../../vendor/grafts/fraud.tgz",
+    "@mitosis-graft/fraud-3": "file:../../vendor/grafts/fraud.tgz",
+    "@mitosis-graft/fraud-4": "file:../../vendor/grafts/fraud.tgz",
+    "@mitosis-graft/fraud-5": "file:../../vendor/grafts/fraud.tgz",
+    "@mitosis-graft/pricing-0": "file:../../vendor/grafts/pricing.tgz",
+    "@mitosis-graft/pricing-1": "file:../../vendor/grafts/pricing.tgz",
+    "@mitosis-graft/pricing-2": "file:../../vendor/grafts/pricing.tgz",
+    "@mitosis-graft/pricing-3": "file:../../vendor/grafts/pricing.tgz",
+    "@mitosis-graft/pricing-4": "file:../../vendor/grafts/pricing.tgz",
+    "@mitosis-graft/pricing-5": "file:../../vendor/grafts/pricing.tgz",
+    "@mitosis-graft/recommend-0": "file:../../vendor/grafts/recommend.tgz",
+    "@mitosis-graft/recommend-1": "file:../../vendor/grafts/recommend.tgz",
+    "@mitosis-graft/recommend-2": "file:../../vendor/grafts/recommend.tgz",
+    "@mitosis-graft/recommend-3": "file:../../vendor/grafts/recommend.tgz",
+    "@mitosis-graft/recommend-4": "file:../../vendor/grafts/recommend.tgz",
+    "@mitosis-graft/recommend-5": "file:../../vendor/grafts/recommend.tgz"
   }
 }
