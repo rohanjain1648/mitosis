@@ -1,0 +1,11 @@
+{
+  "name": "@mitosis/worker",
+  "version": "1.0.0",
+  "description": "Mitosis checkout worker: runs the flow and reaches workload modules only through Grafts",
+  "main": "worker.js",
+  "type": "commonjs",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}

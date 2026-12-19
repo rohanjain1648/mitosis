@@ -1,0 +1,16 @@
+{
+  "name": "flashcart",
+  "slo": { "p99Ms": 150 },
+  "flow": "flow.js",
+  "modules": {
+    "fraud":     { "language": "python", "runtime": "python", "receiver": "modules/fraud",     "classes": ["FraudScorer"], "ports": { "base": 7101, "httpBase": 7301 } },
+    "recommend": { "language": "python", "runtime": "python", "receiver": "modules/recommend", "classes": ["Recommender"], "ports": { "base": 7121, "httpBase": 7321 } },
+    "pricing":   { "language": "java",   "runtime": "jvm",    "receiver": "modules/pricing/dist/flashcart-pricing-1.0.0.jar", "classes": ["PricingEngine"], "ports": { "base": 7141, "httpBase": 7341 } }
+  },
+  "scenarios": {
+    "steady":     { "kind": "constant", "rate": 140 },
+    "flash-sale": { "kind": "ramp", "from": "current", "to": 900, "rampS": 10 },
+    "night":      { "kind": "ramp", "from": "current", "to": 40, "rampS": 5 },
+    "chaos":      { "kind": "fault", "module": "fraud", "fault": "kill-replica" }
+  }
+}

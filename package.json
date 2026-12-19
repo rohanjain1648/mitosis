@@ -1,0 +1,22 @@
+{
+  "name": "mitosis",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A polyglot checkout backend whose service boundaries move under live load, by Graftcode configuration alone.",
+  "license": "MIT",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "grafts": "node scripts/grafts.mjs",
+    "demo": "node scripts/demo.mjs",
+    "rehearse": "node scripts/rehearse.mjs",
+    "test": "npm test -w apps/control-plane -w apps/worker && python -m unittest discover -s workloads/flashcart/tests/python && node scripts/build-java.mjs --check",
+    "test:integration": "node --test \"apps/control-plane/test/integration/*.test.js\"",
+    "test:llm": "node scripts/test-llm.mjs"
+  }
+}
