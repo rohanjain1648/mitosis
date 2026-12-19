@@ -166,7 +166,7 @@ test("split sizes replicas from demand, not from saturated throughput", () => {
 });
 
 test("split picks the module with the largest projected share first", () => {
-  const signals = sig({ sloOk: false, fraud: { busyShare: 0.1 }, recommend: { busyShare: 0.5, projectedShare: 2.7, ratePerS: 600 }, pricing: { busyShare: 0.8, projectedShare: 0.6, ratePerS: 1100 } });
+  const signals = sig({ sloOk: false, fraud: { busyShare: 0.1 }, recommend: { busyShare: 0.5, projectedShare: 2.7, ratePerS: 600, serviceMs: 4.5 }, pricing: { busyShare: 0.8, projectedShare: 0.6, ratePerS: 1100 } });
   assert.equal(evaluate(signals, st(), mem(), 1_000_000).action.module, "recommend");
 });
 
@@ -177,4 +177,42 @@ test("heal-merge leaves an overloaded module to scale-up", () => {
   evaluate(signals, s, m, 0);
   const out = evaluate(signals, s, m, 10_000);
   assert.deepEqual(pick(out.action), { kind: "scale", module: "fraud", replicas: 2, rule: 3 });
+});
+
+test("split skips a module too cheap to be worth a network hop (service < 2 × hop estimate)", () => {
+  const s = sig({ sloOk: false, e2e: { p50: 300, p95: 700, p99: 741, ratePerS: 200, errorRate: 0 }, pricing: { serviceMs: 0.4, busyShare: 0.6, projectedShare: 0.6, ratePerS: 1090 }, fraud: { busyShare: 0.2 } });
+  const out = evaluate(s, st(), mem(), 1_000_000);
+  assert.equal(out.action, null, JSON.stringify(pick(out.action)));
+  const s2 = sig({ sloOk: false, e2e: { p50: 300, p95: 700, p99: 741, ratePerS: 200, errorRate: 0 }, pricing: { serviceMs: 0.4, busyShare: 0.6, projectedShare: 0.6 }, fraud: { serviceMs: 2.7, busyShare: 0.5, projectedShare: 0.5 } });
+  assert.deepEqual(pick(evaluate(s2, st(), mem(), 1_000_000).action).module, "fraud");
+});
+
+test("heal-merge is not held back by the migration cooldown (a failing split is safety, not tuning)", () => {
+  const memory = mem();
+  const failing = sig({ pricing: { mode: "extracted", replicas: 1, errorRate: 0.9, replicaUtil: 0.44, serviceMs: 0.4 } });
+  const s0 = st({ placement: placement({ pricing: X(1) }), lastMigratedAt: { pricing: 1_000_000 } });
+  evaluate(failing, s0, memory, 1_000_000);
+  const out = evaluate(failing, s0, memory, 1_011_000);
+  assert.deepEqual(pick(out.action), { kind: "merge", module: "pricing", replicas: undefined, rule: 1 });
+});
+
+test("scale-up skips the cooldown while the module's calls are failing (overload is an outage, not tuning)", () => {
+  const s = st({ placement: placement({ fraud: X(2) }), lastMigratedAt: { fraud: 1_000_000 } });
+  const failing = sig({ fraud: { mode: "extracted", replicas: 2, errorRate: 1, replicaUtil: 1.28, hopOverheadMs: 0.3, ratePerS: 400 } });
+  assert.deepEqual(pick(evaluate(failing, s, mem(), 1_005_000).action), { kind: "scale", module: "fraud", replicas: 3, rule: 3 });
+  const healthy = sig({ fraud: { mode: "extracted", replicas: 2, errorRate: 0, replicaUtil: 0.9, hopOverheadMs: 0.3, ratePerS: 400 } });
+  assert.equal(evaluate(healthy, s, mem(), 1_005_000).action, null, "a healthy scale-up still waits");
+});
+
+test("timing-out replicas count as overloaded: scale up instead of heal-merge, until replicas are at the max", () => {
+  const memory = mem();
+  const s = st({ placement: placement({ fraud: X(2) }) });
+  const failing = sig({ fraud: { mode: "extracted", replicas: 2, errorRate: 1, replicaUtil: 0.65, callP50Ms: 2000, callP99Ms: 2010, hopOverheadMs: 0, ratePerS: 230 } });
+  evaluate(failing, s, memory, 1_000_000);
+  assert.deepEqual(pick(evaluate(failing, s, memory, 1_011_000).action), { kind: "scale", module: "fraud", replicas: 3, rule: 3 });
+  const atMax = st({ placement: placement({ fraud: X(6) }) });
+  const m2 = mem();
+  const failingMax = sig({ fraud: { mode: "extracted", replicas: 6, errorRate: 1, replicaUtil: 0.2, callP50Ms: 2000, hopOverheadMs: 0, ratePerS: 230 } });
+  evaluate(failingMax, atMax, m2, 1_000_000);
+  assert.equal(pick(evaluate(failingMax, atMax, m2, 1_011_000).action).kind, "merge");
 });

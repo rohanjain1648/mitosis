@@ -1,5 +1,5 @@
 {
-  "name": "@mitosis/control-plane",
+  "name": "mitosis-control-plane",
   "version": "1.0.0",
   "description": "Mitosis control plane: supervisor, placement engine, telemetry, policy, LLM architect and the Mitosis facade",
   "main": "index.js",

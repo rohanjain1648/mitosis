@@ -1,0 +1,209 @@
+{
+  "module": "facade",
+  "graft": "@graft/npm-mitosis-control-plane",
+  "library": {
+    "group": "",
+    "name": "mitosis-control-plane",
+    "version": "1.0.0",
+    "runtime": "v22.18.0"
+  },
+  "classes": {
+    "Mitosis": {
+      "namespace": "",
+      "staticMethods": [
+        {
+          "name": "getSnapshot",
+          "returns": "string",
+          "params": []
+        },
+        {
+          "name": "describeSystem",
+          "returns": "any",
+          "params": []
+        },
+        {
+          "name": "getDecisionLog",
+          "returns": "string",
+          "params": [
+            {
+              "name": "limit",
+              "type": "number"
+            }
+          ]
+        },
+        {
+          "name": "splitModule",
+          "returns": "string",
+          "params": [
+            {
+              "name": "module",
+              "type": "string"
+            },
+            {
+              "name": "replicas",
+              "type": "number"
+            },
+            {
+              "name": "reason",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "mergeModule",
+          "returns": "string",
+          "params": [
+            {
+              "name": "module",
+              "type": "string"
+            },
+            {
+              "name": "reason",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "scaleModule",
+          "returns": "string",
+          "params": [
+            {
+              "name": "module",
+              "type": "string"
+            },
+            {
+              "name": "replicas",
+              "type": "number"
+            },
+            {
+              "name": "reason",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "scaleWorkers",
+          "returns": "string",
+          "params": [
+            {
+              "name": "count",
+              "type": "number"
+            },
+            {
+              "name": "reason",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "applyPlan",
+          "returns": "string",
+          "params": [
+            {
+              "name": "planJson",
+              "type": "string"
+            },
+            {
+              "name": "reason",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "setLoad",
+          "returns": "string",
+          "params": [
+            {
+              "name": "ordersPerSecond",
+              "type": "number"
+            }
+          ]
+        },
+        {
+          "name": "runScenario",
+          "returns": "string",
+          "params": [
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "setAutopilot",
+          "returns": "string",
+          "params": [
+            {
+              "name": "mode",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "pinModule",
+          "returns": "string",
+          "params": [
+            {
+              "name": "module",
+              "type": "string"
+            },
+            {
+              "name": "reason",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "unpinModule",
+          "returns": "string",
+          "params": [
+            {
+              "name": "module",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "acceptAdvice",
+          "returns": "string",
+          "params": [
+            {
+              "name": "adviceId",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "injectFault",
+          "returns": "string",
+          "params": [
+            {
+              "name": "module",
+              "type": "string"
+            },
+            {
+              "name": "kind",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "askArchitect",
+          "returns": "string",
+          "params": [
+            {
+              "name": "question",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "resetDemo",
+          "returns": "string",
+          "params": []
+        }
+      ],
+      "instanceMethods": []
+    }
+  }
+}

@@ -98,3 +98,22 @@ test("startScenario ramps the rate and reports its name", () => {
   lg.setRate(300);
   assert.equal(lg.scenario, "manual");
 });
+
+const { loadScale, scaleScenarios } = require("../src/scenarios");
+
+test("loadScale: reference cost over calibrated cost, clamped to 0.25..1 (only a slower machine scales load down); missing reference → 1", () => {
+  const ref = { fraud: 2.7, recommend: 1.1, pricing: 0.4 };
+  assert.equal(loadScale({ fraud: 2.7, recommend: 1.1, pricing: 0.4 }, ref), 1);
+  const slow = loadScale({ fraud: 6.42, recommend: 2.1, pricing: 0.43 }, ref);
+  assert.ok(Math.abs(slow - 4.2 / 8.95) < 0.01, String(slow));
+  assert.equal(loadScale({ fraud: 100, recommend: 100, pricing: 100 }, ref), 0.25);
+  assert.equal(loadScale({ fraud: 0.1, recommend: 0.1, pricing: 0.1 }, ref), 1);
+  assert.equal(loadScale({ fraud: 3 }, null), 1);
+});
+
+test("scaleScenarios multiplies constant rates and ramp targets (rounded to 10), leaving faults and 'current' alone", () => {
+  const s = scaleScenarios({ steady: { kind: "constant", rate: 140 }, "flash-sale": { kind: "ramp", from: "current", to: 400, rampS: 10 }, chaos: { kind: "fault", module: "fraud", fault: "kill-replica" } }, 0.47);
+  assert.deepEqual(s.steady, { kind: "constant", rate: 70 });
+  assert.deepEqual(s["flash-sale"], { kind: "ramp", from: "current", to: 190, rampS: 10 });
+  assert.deepEqual(s.chaos, { kind: "fault", module: "fraud", fault: "kill-replica" });
+});

@@ -98,3 +98,10 @@ test("describeSystem names the provider and model but never a key", () => {
     delete process.env.OPENAI_API_KEY;
   }
 });
+
+test("snapshot carries the most recent command results", () => {
+  const results = [{ at: 1, op: "splitModule", ok: true, message: "split fraud" }];
+  assert.deepEqual(buildSnapshot(view({ results }), 2).results, results);
+  assert.deepEqual(buildSnapshot(view(), 2).results, []);
+  assert.equal(buildSnapshot(view({ loadScale: 0.5 }), 2).loadScale, 0.5);
+});

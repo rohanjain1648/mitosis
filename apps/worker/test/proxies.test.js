@@ -16,6 +16,14 @@ test("round-robin across copies", async () => {
   assert.deepEqual(calls.filter((t) => t === "c").length, 2);
 });
 
+test("round-robin continues across per-order proxy sets", async () => {
+  // The worker builds a fresh proxy set for every order; one call per order must still spread over copies.
+  const calls = [];
+  const loaded = { echo: { classes: ["Echo"], copies: [copy("a", calls), copy("b", calls), copy("c", calls)] } };
+  for (let i = 0; i < 6; i++) await makeProxies(loaded, {}).Echo.hit(i);
+  assert.deepEqual(calls, ["a", "b", "c", "a", "b", "c"]);
+});
+
 test("records per-module timings", async () => {
   const timings = {};
   const g = makeProxies({ echo: { classes: ["Echo"], copies: [copy("a", [])] } }, timings);

@@ -71,6 +71,8 @@ function buildSnapshot(view, nowMs) {
       ? { enabled: Boolean(a.enabled), provider: a.provider ?? null, model: a.model ?? null, transcript: a.transcript || [], quota: a.quota ?? null }
       : { enabled: false, provider: null, model: null, transcript: [], quota: null },
     parity: view.parity || {},
+    results: view.results || [],
+    loadScale: view.loadScale ?? 1,
   };
   // Defence in depth: no configured key value may leave the process.
   const json = JSON.stringify(snap);

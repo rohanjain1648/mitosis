@@ -3,6 +3,11 @@
   "slo": {
     "p99Ms": 150
   },
+  "calibrationRef": {
+    "fraud": 2.7,
+    "recommend": 1.1,
+    "pricing": 0.4
+  },
   "flow": "flow.js",
   "modules": {
     "fraud": {

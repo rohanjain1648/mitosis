@@ -124,3 +124,13 @@ test("busyShare of an embedded module counts its calibrated cost when calls retu
   const two = t.signals(now - 1, { workers: 2, modules: { fraud: E } }, { offeredPerS: 400 });
   near(two.modules.fraud.busyShare, (400 * 2.7) / 2000, 0.03);
 });
+
+test("sloOk is false when orders fail (errors above 1%) even though no successful order is slow", () => {
+  const t = new Telemetry({});
+  const now = feed(t, { ok: false, latencyMs: 0 });
+  const s = t.signals(now - 1, { workers: 1, modules: { fraud: E } });
+  assert.equal(s.sloOk, false);
+  const t2 = new Telemetry({});
+  const now2 = feed(t2, { latencyMs: 20 });
+  assert.equal(t2.signals(now2 - 1, { workers: 1, modules: { fraud: E } }).sloOk, true);
+});

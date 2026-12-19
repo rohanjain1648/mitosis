@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { loadEnv, redact } = require("./src/env");
+const { loadScale, scaleScenarios } = require("./src/scenarios");
 const { cleanupStale } = require("./src/pidfile");
 const { Supervisor } = require("./src/supervisor");
 const { Router } = require("./src/router");
@@ -101,7 +102,9 @@ async function boot() {
 
   // 7. load
   const loadgen = new LoadGen({ dispatch: (order, at) => { if (router.dispatch(order, at) === "shed") telemetry.recordShed(Date.now()); }, rng: makeRng(7) });
-  const scenarios = manifest.scenarios || {};
+  const loadScaleK = loadScale(cal.serviceMs, manifest.calibrationRef);
+  const scenarios = scaleScenarios(manifest.scenarios || {}, loadScaleK);
+  log(`boot: load normalised ×${loadScaleK.toFixed(2)} to this machine (steady ${scenarios.steady ? scenarios.steady.rate : "?"}/s)`);
   if (scenarios.steady) loadgen.startScenario("steady", scenarios.steady);
   loadgen.start();
 
@@ -156,6 +159,12 @@ async function boot() {
     if (e.code !== "MODULE_NOT_FOUND") log("architect: not started:", e.message);
   }
 
+  const results = []; // the last 10 mutating-call outcomes, newest first (Graft callers read them here)
+  const noteResult = (op, r) => {
+    results.unshift({ at: Date.now(), op, ok: Boolean(r && r.ok), message: redact(String((r && r.message) || "")) });
+    results.length = Math.min(results.length, 10);
+  };
+
   function view() {
     const now = Date.now();
     const placement = engine.placement;
@@ -169,7 +178,7 @@ async function boot() {
       migrations: engine.history.slice(-10).reverse().map(({ id, actor, reason, from, to, startedAt, endedAt, durationMs, dropped, errors, errorSamples, error }) => ({ id, actor, reason, from, to, startedAt, endedAt, durationMs, dropped, errors, errorSamples, error })),
       pins: [...commands.pins], cooldowns, autopilot: mode,
       architect: architect && architect.publicState ? architect.publicState() : null,
-      parity: { ...parity }, inFlight: engine.inFlight, shedTotal: router.shed, controlPlanePid: process.pid,
+      parity: { ...parity }, results: results.slice(), loadScale: loadScaleK, inFlight: engine.inFlight, shedTotal: router.shed, controlPlanePid: process.pid,
     };
   }
 
@@ -189,6 +198,7 @@ async function boot() {
     snapshot: () => buildSnapshot(view(), Date.now()),
     describe: () => describeSystem(view()),
     decisions: (n) => decisionLog.list(n),
+    noteResult,
     get architect() { return architect; },
   });
   log(`boot: ready in ${Date.now() - t0} ms`);

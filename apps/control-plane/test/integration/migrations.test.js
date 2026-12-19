@@ -17,7 +17,9 @@ test("flash-sale split then night consolidation, every migration with 0 dropped"
     const migrations = night.migrations;
     assert.ok(migrations.length >= 2);
     for (const m of migrations) assert.equal(m.dropped, 0, `migration ${m.id} (${m.reason}) dropped ${m.dropped}`);
-    assert.ok(night.decisions.some((d) => d.module === "fraud" && d.kind === "consolidate"), JSON.stringify(night.decisions.map((d) => [d.kind, d.module])));
+    // Night folds fraud back in: rule 5 (idle) or, where a fast machine makes the hop dominate, rule 4 (chatty).
+    const foldedBack = (d) => d.module === "fraud" && (d.kind === "consolidate" || (d.kind === "merge" && /on the network/.test(d.reason || "")));
+    assert.ok(night.decisions.some(foldedBack), JSON.stringify(night.decisions.map((d) => [d.kind, d.module, d.rule, String(d.reason || "").slice(0, 160)])));
     console.log(`fraud split after ${splitAfterS.toFixed(1)} s; migrations: ${migrations.map((m) => `${m.actor}:${m.durationMs}ms`).join(", ")}`);
   } finally {
     await cp.stop();

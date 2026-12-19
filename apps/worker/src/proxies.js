@@ -19,16 +19,21 @@ function withTimeout(promise, ms, label) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+const cursors = new WeakMap();
+
 function makeProxies(loaded, timings, { callTimeoutMs = 2000 } = {}) {
   const g = {};
-  for (const [m, { classes, copies, embedded = [] }] of Object.entries(loaded)) {
+  for (const [m, entry] of Object.entries(loaded)) {
+    const { classes, copies, embedded = [] } = entry;
     if (!copies.length) throw new Error(`module ${m} has no copies`);
-    let next = 0;
+    // The cursor lives on the loaded entry: the worker builds proxies per order, and a per-call-set
+    // counter would send every order's first call to copy 0.
+    const rr = (cursors.get(entry) ?? cursors.set(entry, { next: 0 }).get(entry));
     for (const cls of classes) {
       const proxy = {};
       for (const method of methodNames(copies[0][cls])) {
         proxy[method] = (...args) => {
-          const i = next++ % copies.length;
+          const i = rr.next++ % copies.length;
           const target = copies[i][cls];
           // Embedded Graft calls run synchronously on this thread: their cost is the synchronous part,
           // measured when the call actually runs (not while queued behind others). Remote calls are

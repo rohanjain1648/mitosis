@@ -156,7 +156,8 @@ class Telemetry {
     return {
       e2e: { p50: e2e.p50, p95: e2e.p95, p99: e2e.p99, ratePerS: e2e.ratePerS, errorRate: e2e.errorRate },
       e2eLong: { p50: e2eLong.p50, p95: e2eLong.p95, p99: e2eLong.p99, ratePerS: e2eLong.ratePerS, errorRate: e2eLong.errorRate },
-      sloOk: e2e.p99 <= this.sloP99Ms,
+      // Failing orders breach the SLO too: a dead system has no slow successes to show.
+      sloOk: e2e.p99 <= this.sloP99Ms && !((e2e.errorRate || 0) > 0.01),
       offeredPerS: offeredPerS ?? null,
       workerCpu,
       loopLagP99Ms,

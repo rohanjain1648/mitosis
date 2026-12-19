@@ -8,6 +8,8 @@ const POLICY_DEFAULTS = Object.freeze({
   scaleUpUtil: 0.75, scaleDownUtil: 0.25, dwellMs: 20000,
   healErrorRate: 0.05, healErrorMs: 10000,
   sloP99Ms: 150,
+  overloadCallMs: 1000, // median call this slow means calls queue into the 2 s timeout: overload
+  hopEstimateMs: 0.5, // one gg hop on localhost, measured ≈0.3–0.5 ms (spike R2)
 });
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -46,12 +48,15 @@ function candidates(signals, state, memory, nowMs, cfg) {
   const sig = (m) => signals.modules[m] || {};
   const extracted = (m) => state.placement.modules[m].mode === "extracted";
   const replicas = (m) => (extracted(m) ? state.placement.modules[m].replicas : 0);
+  // Replicas can be slower than the embedded calibration says; calls queueing into the timeout show it directly.
+  const timingOut = (s) => s.callP50Ms >= cfg.overloadCallMs;
+  const overloaded = (m, s) => extracted(m) && replicas(m) < cfg.maxReplicas && (s.replicaUtil > cfg.scaleUpUtil || timingOut(s));
 
   // Rule 1 (heal-merge): error rate > 5% for 10 s on an extracted module.
   for (const m of mods) {
     const s = sig(m);
     // Overload errors (replicas past the scale-up threshold) are scale-up's job, not a reason to merge.
-    const held = dwell(memory, `heal:${m}`, extracted(m) && s.errorRate > cfg.healErrorRate && !(s.replicaUtil > cfg.scaleUpUtil), nowMs);
+    const held = dwell(memory, `heal:${m}`, extracted(m) && s.errorRate > cfg.healErrorRate && !overloaded(m, s), nowMs);
     if (held >= cfg.healErrorMs) {
       out.push({ kind: "merge", module: m, rule: 1,
         rationale: `${m} has failed ${pct(s.errorRate)} of its calls for ${Math.round(held / 1000)} s despite respawns, so it goes back in-process where there is no hop to fail.`,
@@ -62,6 +67,8 @@ function candidates(signals, state, memory, nowMs, cfg) {
   for (const m of mods.slice().sort((a, b) => (sig(b).projectedShare || 0) - (sig(a).projectedShare || 0))) {
     const s = sig(m);
     if (extracted(m) || !pressure.length || !(s.busyShare > cfg.splitShare)) continue;
+    // Not worth a hop: rule 4 would merge it straight back (chatty), and a replica serialises hops it can't absorb.
+    if (!(s.serviceMs >= cfg.chattyHopFactor * cfg.hopEstimateMs)) continue;
     const n = replicasFor(demand(s), s.serviceMs, cfg);
     out.push({ kind: "split", module: m, replicas: n, rule: 2,
       rationale: `${m} takes ${pct(s.busyShare)} of worker time while ${pressure.join(" and ")}; at ${Math.round(demand(s))}/s × ${ms(s.serviceMs)} it needs ${n} replica${n > 1 ? "s" : ""} at ${pct(cfg.targetUtil)} utilisation.`,
@@ -70,10 +77,12 @@ function candidates(signals, state, memory, nowMs, cfg) {
   // Rule 3 (scale up): replica utilisation > 0.75.
   for (const m of mods) {
     const s = sig(m);
-    if (!extracted(m) || !(s.replicaUtil > cfg.scaleUpUtil) || replicas(m) >= cfg.maxReplicas) continue;
+    if (!overloaded(m, s)) continue;
     const n = replicas(m) + 1;
     out.push({ kind: "scale", module: m, replicas: n, rule: 3,
-      rationale: `${m} replicas run at ${pct(s.replicaUtil)} utilisation (${Math.round(demand(s))}/s × ${ms(s.serviceMs)} over ${replicas(m)}), above ${pct(cfg.scaleUpUtil)}; adding one.`,
+      rationale: timingOut(s) && !(s.replicaUtil > cfg.scaleUpUtil)
+        ? `${m} calls take ${ms(s.callP50Ms)} at the median, so its ${replicas(m)} replica${replicas(m) > 1 ? "s are" : " is"} queueing into the timeout; adding one.`
+        : `${m} replicas run at ${pct(s.replicaUtil)} utilisation (${Math.round(demand(s))}/s × ${ms(s.serviceMs)} over ${replicas(m)}), above ${pct(cfg.scaleUpUtil)}; adding one.`,
       expected: `utilisation falls to about ${pct((s.replicaUtil * replicas(m)) / n)} across ${n} replicas.` });
   }
   // Rule 4 (merge chatty): hop > 2 × service, projected share < 30%, worker CPU < 60%.
@@ -91,7 +100,7 @@ function candidates(signals, state, memory, nowMs, cfg) {
     const held = dwell(memory, `consolidate:${m}`, extracted(m) && s.projectedShare < cfg.consolidateShare && signals.workerCpu < cfg.cpuMergeMax, nowMs);
     if (held >= cfg.dwellMs) {
       out.push({ kind: "consolidate", module: m, rule: 5,
-        rationale: `at ${Math.round(s.ratePerS)}/s ${m} would use only ${pct(s.projectedShare)} of a worker, so ${replicas(m)} replica${replicas(m) > 1 ? "s" : ""} cost more in memory and hops than they save.`,
+        rationale: `at ${Math.round(s.ratePerS)}/s ${m} would use only ${pct(s.projectedShare)} of a worker, so ${replicas(m)} replica${replicas(m) > 1 ? "s cost" : " costs"} more in memory and hops than they save.`,
         expected: `${m} folds back into the worker in one migration; p99 stays under ${cfg.sloP99Ms} ms.` });
     }
   }
@@ -119,7 +128,9 @@ function evaluate(signals, state, memory, nowMs, cfg = POLICY_DEFAULTS) {
   const advice = [];
   const advised = new Set();
   for (const c of found) {
-    if (cooling(c.module)) continue;
+    // Safety does not wait out the cooldown: healing, and adding replicas to a module whose calls are failing.
+    const urgent = c.rule === 1 || (c.rule === 3 && (signals.modules[c.module] || {}).errorRate > cfg.healErrorRate);
+    if (!urgent && cooling(c.module)) continue;
     if (pins.has(c.module)) {
       if (!advised.has(c.module)) { advice.push(c); advised.add(c.module); }
       continue;

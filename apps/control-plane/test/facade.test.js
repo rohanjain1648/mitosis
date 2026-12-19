@@ -56,3 +56,27 @@ test("a throwing command becomes ok:false JSON", async () => {
     runtime.set(null);
   }
 });
+
+test("read methods return a string synchronously (a browser Graft cannot await a remote Promise)", () => {
+  runtime.set({ snapshot: () => ({ v: 1 }), describe: () => "# desc", decisions: (n) => [{ n }] });
+  try {
+    const snap = Mitosis.getSnapshot();
+    assert.equal(typeof snap, "string");
+    assert.equal(JSON.parse(snap).v, 1);
+    assert.equal(Mitosis.describeSystem(), "# desc");
+    assert.deepEqual(JSON.parse(Mitosis.getDecisionLog(3)), [{ n: 3 }]);
+  } finally {
+    runtime.set(null);
+  }
+});
+
+test("mutating methods record their outcome so Graft callers see it in the next snapshot", async () => {
+  const noted = [];
+  runtime.set({ commands: { split: async () => ({ ok: false, message: "fraud is pinned" }) }, noteResult: (op, r) => noted.push([op, r]) });
+  try {
+    await Mitosis.splitModule("fraud", 2, "x");
+    assert.deepEqual(noted, [["splitModule", { ok: false, message: "fraud is pinned" }]]);
+  } finally {
+    runtime.set(null);
+  }
+});
