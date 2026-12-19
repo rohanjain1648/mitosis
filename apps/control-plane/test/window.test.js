@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { SlidingWindow } = require("../src/window");
+const { SlidingWindow, coveredMs } = require("../src/window");
 
 test("window forgets old slices", () => {
   const w = new SlidingWindow({ spanMs: 5000 });
@@ -38,4 +38,17 @@ test("latency stats are reported in ms", () => {
 test("empty window gives zeros", () => {
   const s = new SlidingWindow({ spanMs: 5000 }).stats(0);
   assert.deepEqual(s, { count: 0, errors: 0, ratePerS: 0, errorRate: 0, p50: 0, p95: 0, p99: 0, max: 0 });
+});
+
+test("ratePerS is not under-reported just after a slice boundary", () => {
+  for (const now of [15_050, 15_500, 15_990]) {
+    const w = new SlidingWindow({ spanMs: 5000 });
+    for (let t = 0; t <= now; t += 10) w.record(1000, t); // a steady 100/s up to now
+    assert.ok(Math.abs(w.stats(now).ratePerS - 100) < 1.5, `ratePerS ${w.stats(now).ratePerS} at ${now}`);
+  }
+});
+
+test("coveredMs: the span minus the unelapsed part of the newest slice", () => {
+  assert.equal(coveredMs(15_050, 5000, 1000), 4051);
+  assert.equal(coveredMs(14_999, 5000, 1000), 5000);
 });

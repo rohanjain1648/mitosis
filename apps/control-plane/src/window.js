@@ -2,6 +2,14 @@
 // Time-sliced sliding window of latencies (µs in, ms out) and errors.
 const { LogHistogram } = require("./histogram");
 
+// Milliseconds of data a window holds at nowMs: its full slices plus the elapsed part of the newest one.
+// Dividing by the whole span instead under-reports rates by up to one slice (20% for 5 × 1 s).
+function coveredMs(nowMs, spanMs, sliceMs) {
+  const n = Math.ceil(spanMs / sliceMs);
+  const cur = Math.floor(nowMs / sliceMs);
+  return (n - 1) * sliceMs + (nowMs - cur * sliceMs) + 1;
+}
+
 class SlidingWindow {
   constructor({ spanMs, sliceMs = 1000 }) {
     if (!(spanMs > 0)) throw new RangeError("spanMs must be > 0");
@@ -46,7 +54,7 @@ class SlidingWindow {
     return {
       count,
       errors,
-      ratePerS: count / (this.spanMs / 1000),
+      ratePerS: count / (coveredMs(nowMs, this.spanMs, this.sliceMs) / 1000),
       errorRate: total === 0 ? 0 : errors / total,
       p50: hist.percentile(50) / 1000,
       p95: hist.percentile(95) / 1000,
@@ -56,4 +64,4 @@ class SlidingWindow {
   }
 }
 
-module.exports = { SlidingWindow };
+module.exports = { SlidingWindow, coveredMs };

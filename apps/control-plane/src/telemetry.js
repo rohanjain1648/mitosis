@@ -1,6 +1,6 @@
 "use strict";
 // Turns order results, worker stats and process samples into the Signals the policy reads.
-const { SlidingWindow } = require("./window");
+const { SlidingWindow, coveredMs } = require("./window");
 
 // Time-sliced running sums and counts, same slice semantics as SlidingWindow.
 class RollingSum {
@@ -132,7 +132,7 @@ class Telemetry {
         serviceMs,
         // Embedded Graft calls return before the native runtime finishes, so measured JS time under-counts:
         // take the larger of it and the calibrated cost of the demand.
-        busyShare: extracted ? 0 : Math.max(busyMs / (this.shortMs * workers), (rate * serviceMs) / (1000 * workers)),
+        busyShare: extracted ? 0 : Math.max(busyMs / (coveredMs(nowMs, this.shortMs, 1000) * workers), (rate * serviceMs) / (1000 * workers)),
         projectedShare: (rate * serviceMs) / (1000 * workers),
         replicaUtil: extracted ? (rate * serviceMs) / (1000 * spec.replicas) : null,
         hopOverheadMs: extracted ? (n ? meanMs - serviceMs : 0) : null,
@@ -162,7 +162,7 @@ class Telemetry {
       workerCpu,
       loopLagP99Ms,
       rssTotalBytes,
-      shedPerS: this.shedSum.totals(nowMs).n / (this.shortMs / 1000),
+      shedPerS: this.shedSum.totals(nowMs).n / (coveredMs(nowMs, this.shortMs, 1000) / 1000),
       processes,
       modules,
     };

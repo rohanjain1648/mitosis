@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { coveredMs } = require("../src/window");
 const { Telemetry } = require("../src/telemetry");
 
 const E = { mode: "embedded" };
@@ -75,7 +76,7 @@ test("worker cpu, loop lag, shed rate and rss totals", () => {
   const s = t.signals(2000, { workers: 2, modules: {} });
   near(s.workerCpu, 0.5, 1e-9);
   assert.equal(s.loopLagP99Ms, 30);
-  near(s.shedPerS, 10, 1e-9);
+  near(s.shedPerS, 50 / (coveredMs(2000, 5000, 1000) / 1000), 1e-9); // 50 sheds over the 4.001 s the window holds
   assert.equal(s.rssTotalBytes, 350);
   assert.equal(s.processes[12].cpuPct, 4);
 });
