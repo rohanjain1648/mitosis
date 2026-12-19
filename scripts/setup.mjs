@@ -1,7 +1,7 @@
 // First-run setup: checks the runtimes, then fetches gg, installs packages and builds the Java module.
 // Usage: npm run setup      Prints exactly what is missing and how to get it.
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { ROOT, DEFAULT_PYTHON_DLL } from "./lib/gg.mjs";
 
@@ -39,4 +39,11 @@ for (const [name, cmd, args] of steps) {
     process.exit(1);
   }
 }
+// Hypertube writes hypertube.lic into the repo root on the first in-memory run (gitignored). A fresh clone
+// on a machine that already activated the key restores it from the local backup, and every setup refreshes the backup.
+const lic = path.join(ROOT, "hypertube.lic");
+const backup = path.join(process.env.LOCALAPPDATA || path.join(process.env.HOME || ROOT, ".local", "share"), "mitosis", "hypertube.lic");
+if (!existsSync(lic) && existsSync(backup)) { copyFileSync(backup, lic); ok(`restored hypertube.lic from ${backup}`); }
+else if (existsSync(lic)) { mkdirSync(path.dirname(backup), { recursive: true }); copyFileSync(lic, backup); }
+else console.log("  note: the first demo run activates Hypertube and writes hypertube.lic here");
 console.log(`\nSetup complete. Next: npm run demo${existsSync(path.join(ROOT, ".env")) ? "" : "   (optional: copy .env.example to .env and add a Groq or OpenAI key for the LLM architect)"}`);
