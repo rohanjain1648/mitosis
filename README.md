@@ -126,7 +126,7 @@ Other commands:
 | `npm run rehearse` | Drives the whole run of show over MCP and asserts every beat. It starts a demo if none is running. Add `-- --llm` to let the LLM drive the night beat (needs a key). |
 | `npm test` | Unit tests: control plane, worker, Python receivers and the Java self-check. |
 | `npm run test:integration` | Boots real gateways and workers: healing, MCP, migrations, parity and pins. |
-| `npm test -w apps/ui` / `cd apps/ui && npx playwright test` | UI unit tests / end-to-end tests against the demo. |
+| `npm test -w apps/ui` / `npm run e2e -w apps/ui` | UI unit tests / Playwright end-to-end tests (they start a demo). |
 | `npm run grafts` | Regenerates the vendored Grafts (needs internet). |
 | `npm run media` | Re-captures the screenshots, GIF and video from a running demo (needs ffmpeg). |
 
@@ -182,17 +182,17 @@ Measured on one Windows 11 laptop (Node 22, Python 3.12, JDK 22) by `npm run reh
 
 | What | Result |
 |---|---|
-| `npm run demo`, from the command to a ready UI, MCP and Vision | 10–12.5 s |
-| Flash sale: from the load spike to fraud split out | 13–17 s |
-| p99 after the split (SLO 150 ms) | 49–58 ms, with 2 fraud replicas |
-| Chaos: a killed fraud replica healed, on the same port | 1.0–1.1 s |
+| `npm run demo`, from the command to a ready UI, MCP and Vision | 10–12.5 s (29 s on the first run of a fresh clone) |
+| Flash sale: from the load spike to fraud split out | 13–18 s |
+| p99 after the split (SLO 150 ms) | 39–58 ms, with 2 fraud replicas |
+| Chaos: a killed fraud replica healed, on the same port | 1.0–1.4 s |
 | One migration (start replicas, warm new workers, move traffic, drain) | 6.6–8.7 s |
-| Pricing split out from outside: network cost per call vs. the work itself | 2.2–4.1 ms vs. 0.37–0.38 ms, so the policy advises a merge |
+| Pricing split out from outside: network cost per call vs. the work itself | 2.2–4.1 ms vs. 0.37–0.42 ms, so the policy advises a merge |
 | Night: fraud's share of a worker when it folds back | 9–11% |
 | Memory, monolith vs. split (all Mitosis processes) | 232 MB vs. 415 MB |
-| Orders dropped across every migration (6 per rehearsal) | 0 |
+| Orders dropped across every migration (6–7 per rehearsal) | 0 |
 
-Tests: control plane 162 unit tests, worker 21, UI 21 (Vitest), Python receivers and the Java self-check; 5 integration tests against real gateways; 2 Playwright end-to-end tests, including dragging a nucleus to merge it. The full rehearsal passes end to end.
+Tests: control plane 162 unit tests, worker 21, UI 21 (Vitest), Python receivers and the Java self-check; 5 integration tests against real gateways; 2 Playwright end-to-end tests, including dragging a nucleus to merge it. The full rehearsal passes end to end, also from a fresh clone after `npm run setup`.
 
 ## Honest limitations
 
