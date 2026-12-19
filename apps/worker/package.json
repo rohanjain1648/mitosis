@@ -26,6 +26,7 @@
     "@mitosis-graft/recommend-2": "file:../../vendor/grafts/recommend.tgz",
     "@mitosis-graft/recommend-3": "file:../../vendor/grafts/recommend.tgz",
     "@mitosis-graft/recommend-4": "file:../../vendor/grafts/recommend.tgz",
-    "@mitosis-graft/recommend-5": "file:../../vendor/grafts/recommend.tgz"
+    "@mitosis-graft/recommend-5": "file:../../vendor/grafts/recommend.tgz",
+    "hypertube-binaries": "3.1.3"
   }
 }
