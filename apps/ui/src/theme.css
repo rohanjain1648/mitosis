@@ -82,21 +82,26 @@ kbd { font: inherit; font-size: 11px; color: var(--light-dim); }
   display: grid; place-items: center; position: relative;
 }
 .eyepiece::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 80px 30px var(--field-rim); pointer-events: none; }
-.cells { display: flex; flex-wrap: wrap; gap: 26px; justify-content: center; align-items: center; max-width: 80%; }
-.cell {
-  position: relative; border-radius: 46% 54% 50% 50% / 52% 46% 54% 48%; padding: 26px 22px 18px;
-  border: 1px solid color-mix(in srgb, var(--light) 35%, transparent);
-  background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--light) 9%, transparent), transparent 70%);
-  box-shadow: 0 0 24px color-mix(in srgb, var(--light) 10%, transparent), inset 0 0 18px color-mix(in srgb, var(--light) 6%, transparent);
-  display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 360px;
-}
-.cell.replica { padding: 22px 16px 14px; }
-.cell-label { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--light-dim); white-space: nowrap; }
-.nucleus {
-  padding: 8px 12px; border-radius: 50%; font-size: 12px; color: var(--field-rim); font-weight: 600;
-  background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--stain) 95%, white), var(--stain) 55%, color-mix(in srgb, var(--stain) 50%, transparent));
-  box-shadow: 0 0 16px color-mix(in srgb, var(--stain) 60%, transparent);
-}
+.topology { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
+.topology-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.topology-canvas:active { cursor: grabbing; }
+/* mirrors the canvas for keyboard and assistive tech; it surfaces at the field's foot when focused */
+.nucleus-list { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 70%; z-index: 2; }
+.nucleus-list:not(:focus-within) { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.nucleus-list button { font-size: 12px; padding: 4px 8px; background: color-mix(in srgb, var(--field-rim) 85%, transparent); }
+.cell-tip, .nucleus-details { position: absolute; z-index: 3; background: color-mix(in srgb, var(--field-rim) 92%, transparent); border: 1px solid var(--light-faint); border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
+.cell-tip { pointer-events: none; padding: 7px 10px; display: grid; gap: 1px; font-size: 12px; color: var(--light-dim); }
+.cell-tip b { color: var(--light); font-weight: 500; }
+.nucleus-details { width: 250px; padding: 10px 12px 12px; display: grid; gap: 8px; font-size: 13px; }
+.nucleus-details header { display: flex; justify-content: space-between; align-items: center; }
+.nucleus-details header b { font-size: 16px; font-weight: 500; }
+.nucleus-details .close { border: 0; background: none; padding: 0 4px; font-size: 18px; line-height: 1; color: var(--light-dim); }
+.nucleus-details p { margin: 0; color: var(--light-dim); }
+.nucleus-details dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.nucleus-details dt { color: var(--light-dim); }
+.nucleus-details dd { margin: 0; }
+.nucleus-details a { color: var(--stain-python); }
+.details-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* architect */
 .architect { grid-area: architect; display: flex; flex-direction: column; gap: 10px; min-height: 0; }

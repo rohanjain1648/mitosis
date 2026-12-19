@@ -7,18 +7,19 @@ import { Controls } from "./panels/Controls";
 import { Architect } from "./panels/Architect";
 import { ZeroGlue } from "./panels/ZeroGlue";
 import { TimeSeries } from "./charts/TimeSeries";
-import { Specimen } from "./Specimen";
+import { Topology } from "./topology/Topology";
+import { outcomeFor } from "./status";
 
 export function App() {
   const { snap, series, connected, lastError } = useSnapshot(100);
-  const [status, setStatus] = useState<{ what: string; ok: boolean; message: string; since: number; pending?: boolean } | null>(null);
+  const [status, setStatus] = useState<{ what: string; ok: boolean; message: string; since: number; pending?: boolean; op?: string } | null>(null);
   const report = useCallback((what: string, p: Promise<Result>) => {
     const since = Date.now() - 1000;
     setStatus({ what, ok: true, message: "working", since, pending: true });
-    p.then((r) => setStatus({ what, ok: r.ok, message: r.message, since, pending: r.pending }));
+    p.then((r) => setStatus({ what, ok: r.ok, message: r.message, since, pending: r.pending, op: r.op }));
   }, []);
   // A pending request settles when the control plane reports its outcome in the snapshot.
-  const outcome = status?.pending ? snap?.results?.find((r) => r.at >= status.since) : undefined;
+  const outcome = status?.pending && status.op ? outcomeFor({ op: status.op, since: status.since }, snap?.results) : undefined;
   const shown = outcome ? { ...status!, ok: outcome.ok, message: outcome.message } : status;
   useKeys(act, report);
   return (
@@ -26,7 +27,7 @@ export function App() {
       <Header snap={snap} connected={connected} lastError={lastError} />
       <Controls snap={snap} act={act} report={report} />
       <main className="field" aria-label="Process topology">
-        <Specimen snap={snap} act={act} report={report} />
+        <div className="eyepiece"><Topology snap={snap} act={act} report={report} /></div>
       </main>
       <Architect snap={snap} act={act} report={report} />
       <TimeSeries series={series} at={snap?.at ?? 0} decisions={snap?.decisions ?? []} sloMs={snap?.slo.p99Ms ?? 150} />
